@@ -36,3 +36,5 @@ test profile ("TEST Emerald", TID 12345 / SID 54321), never Thomas's own data, w
 16. **Got it.** With Giratina as the Timer target, GOT IT marks the Giratina line caught in Platinum, logs it,
     and the button goes away.
 17. **Backup carries the Dex.** A full backup pasted on another phone brings the Dex lines with it.
+18. **Dex sprites draw**: an entry (#1, #248, #493, #649, #807) shows its big normal and shiny sprites, with no "not saved yet" note, and the icon sheet loads. Fails if the sprites aren't on the copy.
+19. **Fits the screen**: on iPhone SE and iPhone 13, every screen (Dex list, filters open, an entry's three tabs, games, Search, Timer, Log, Setup with everything open) stays inside the phone: no sideways or downward page scroll, tabs and version line visible, nothing sticking out of the green screen, and nothing drawing over its frame when scrolled halfway.

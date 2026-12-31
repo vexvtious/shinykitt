@@ -2,7 +2,13 @@
 
 Newest first. Dates are Toronto time. Versions before 0.12.0 had only a cache number (v1 to v11) in `docs/sw.js`.
 
-## 0.13.0 (2026-12-31, built; staging after 0.12.0 is on prod)
+## 0.13.1 (2026-12-31)
+- Fixed: long screens (Setup, a long Dex list) no longer draw over the black frame at the bottom and top of the green screen. The frame is now a real border on a wrapper (#lcd-wrap) instead of a shadow on the scrolling screen, which content painted over.
+- Fixed: the Dex's big sprites and cries now reach blackbird. They come from a file in the hub (scripts/get-assets.sh), checked by SHA-256, and never go on GitHub. deploy.sh copies them into the live copy.
+- Tests: 18 checks that an entry's big normal and shiny sprites actually draw (five Pokémon across the eras) and that the icon sheet loads; it used to be fine with the sprites missing. 19 checks every screen on iPhone SE and iPhone 13: nothing wider or taller than the phone, the tabs and version line on screen, nothing sticking out sideways, and nothing drawing over the frame when a screen is scrolled.
+- One copy from now on: internal apps keep one environment (Thomas, Dec 31), so this goes straight to the live copy at :8458 once every test passes there.
+
+## 0.13.0 (2026-12-31, live Dec 31 on :8458; 0.12.0 never shipped on its own)
 - New: **the Dex** (Thomas's ask: "The tracker should be merged into ShinyKitt."). The Bank Run Shinydex now lives in Shinykitt as the first tab: all 807 Pokémon from Gens 1 to 7, one shiny per evolution line, where each one is in your ten games and its best shiny route there, the Bank countdown, and your lines-done count.
 - Dex list: TO DO, CAUGHT and ALL at the top; game, search, generation, Cute Charm, suggested and RNG filters under More filters; one tile per species or per line; GAMES shows the path to HOME and each game's verdict, methods, tools and guides.
 - Dex entry: normal and shiny sprites side by side (front and back, five sprite eras), the cry, the best route, TARGET LINE and MARK CAUGHT, and PLAN, WHERE and INFO tabs, including the special routes and the Channel Jirachi spreads.

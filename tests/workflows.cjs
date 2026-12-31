@@ -379,6 +379,18 @@ async function copied(page, button) {
         if (r.right > L.right + 1 || r.left < L.left - 1) out.push(`${nm(e)} sticks out ${Math.round(Math.max(r.right - L.right, L.left - r.left))}px`);
         if (out.length > 15) break;
       }
+      // The frame: scroll the screen halfway, then nothing may draw over the black frame at its edges.
+      const W = document.querySelector('#lcd-wrap');
+      if (!W) out.push('no frame around the green screen (#lcd-wrap)');
+      else {
+        const R = W.getBoundingClientRect(), top = lcd.scrollTop;
+        lcd.scrollTop = (lcd.scrollHeight - lcd.clientHeight) / 2;
+        for (const [x, y, side] of [[R.left + R.width / 2, R.bottom - 4, 'bottom'], [R.left + R.width / 2, R.top + 4, 'top'], [R.left + 3, R.top + R.height / 2, 'left'], [R.right - 3, R.top + R.height / 2, 'right']]) {
+          const e = document.elementFromPoint(x, y);
+          if (e !== W) out.push(`${e ? nm(e) : 'nothing'} draws over the frame's ${side} edge`);
+        }
+        lcd.scrollTop = top;
+      }
       return out;
     };
     const problems = [];
