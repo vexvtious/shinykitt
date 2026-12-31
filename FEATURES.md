@@ -1,0 +1,14 @@
+# Shinykitt features
+
+- **Search** (Gen 3 and Gen 4): shiny or filtered frames for static encounters, gifts, starters, legends and roamers, and Gen 3 wild (grass, caves, surfing, fishing with Feebas tiles, Rock Smash) with Synchronize or Cute Charm leads.
+- **Timer**: two-phase timer with beeps, flashes and vibration (EonTimer maths), calibrating itself from what you hit.
+- **Battle Record mode** (Emerald) and **Compare painting seeds**.
+- **Find what I hit**: the advance (Gen 3) or delay and second (Gen 4) you actually hit, from the nature and IVs.
+- **Pick my TID/SID** (Gen 4 new save): Cute Charm IDs, a specific TID or SID, or an ID that makes one PID shiny, with its own timer and calibration.
+- **Find my Secret ID** from a caught Pokémon's IVs and nature.
+- **Channel Jirachi** spread search.
+- **Copy for Claude**: profile, target, calibration and recent attempts as text.
+- **Profiles**: game, TID/SID, console, dead battery, starting seed, Battle Record, paintings, notes; import links.
+- **Full backup and Import box** (0.12.0): everything on the phone in one link, restored by pasting.
+- **Offline**: after one online visit it works with no connection, on blackbird's tunnel address or on the old GitHub Pages copy.
+- **Version at the very bottom** (0.12.0), with STAGING on the staging copy.

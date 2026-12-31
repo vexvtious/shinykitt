@@ -841,34 +841,96 @@ $('#l-copy').addEventListener('click', async () => {
   catch { const ta = $('#l-copy-fallback'); ta.hidden = false; ta.value = text; ta.focus(); ta.select(); toast('Select all and copy'); }
 });
 
-// ------------------------------------------------------------ import / export links (#import=<base64url JSON>)
+// ------------------------------------------------------------ import / export links
+// #import=<base64url JSON>: profiles with their calibration (the original share link, also made by the GitHub Pages copy).
+// #backup=<base64url JSON>: everything this phone keeps (profiles, attempts, TID/SID hunt calibration, target, choices).
 const b64e = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64d = (s) => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
 const PROFILE_KEYS = ['name', 'game', 'tid', 'sid', 'console', 'deadBattery', 'seed', 'recordAdvance', 'paintings', 'notes', 'cal'];
-function importFromHash() {
-  const m = location.hash.match(/^#import=([A-Za-z0-9_-]+)$/);
-  if (!m) return;
-  try {
-    const list = [].concat(b64d(m[1]));
-    let added = 0, updated = 0;
-    for (const raw of list) {
-      if (!raw || !GAME_NAME[raw.game] || !(raw.tid >= 0) || !(raw.sid >= 0)) continue;
-      const clean = Object.fromEntries(PROFILE_KEYS.filter((k) => k in raw).map((k) => [k, raw[k]]));
-      const same = profiles.find((p) => p.game === clean.game && p.tid === clean.tid && p.sid === clean.sid);
-      if (same) { Object.assign(same, clean); updated++; activeId = same.id; }
-      else { const p = { id: 'p' + Date.now() + added, cal: {}, ...clean }; profiles.push(p); added++; activeId = p.id; }
+function mergeProfiles(list, keepIds) {
+  let added = 0, updated = 0;
+  for (const raw of [].concat(list)) {
+    if (!raw || !GAME_NAME[raw.game] || !(raw.tid >= 0) || !(raw.sid >= 0)) continue;
+    const clean = Object.fromEntries(PROFILE_KEYS.filter((k) => k in raw).map((k) => [k, raw[k]]));
+    const same = profiles.find((p) => p.game === clean.game && p.tid === clean.tid && p.sid === clean.sid);
+    if (same) { Object.assign(same, clean); updated++; activeId = same.id; }
+    else {
+      const id = keepIds && typeof raw.id === 'string' && /^p\w+$/.test(raw.id) && !profiles.some((p) => p.id === raw.id) ? raw.id : 'p' + Date.now() + added;
+      const p = { id, cal: {}, ...clean }; profiles.push(p); added++; activeId = p.id;
     }
-    saveProfiles();
-    toast(added || updated ? `Imported ${added + updated} profile${added + updated === 1 ? '' : 's'}` : 'Nothing to import in that link');
-  } catch { toast("That import link didn't work"); }
+  }
+  return added + updated;
+}
+// Keys a full backup may carry besides profiles, active and attempts. Anything else in a backup is ignored.
+const BACKUP_KEY = /^(target|screen|(idcal|kind|mon|wmon)\.[a-z]+)$/;
+function makeBackup() {
+  const extra = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('sk.') && BACKUP_KEY.test(k.slice(3))) extra[k.slice(3)] = store.get(k.slice(3), null);
+  }
+  return { app: 'shinykitt', v: 1, made: new Date().toISOString(), profiles, active: activeId, attempts, extra };
+}
+function restoreBackup(b) {
+  if (!b || b.app !== 'shinykitt' || b.v !== 1) throw new Error('not a backup');
+  const n = mergeProfiles(b.profiles || [], true);
+  if (b.active && profiles.some((p) => p.id === b.active)) activeId = b.active;
+  const seen = new Set(attempts.map((a) => a.when + '|' + a.note));
+  let added = 0;
+  for (const a of [].concat(b.attempts || [])) {
+    if (!a || typeof a.when !== 'string' || !GAME_NAME[a.game] || seen.has(a.when + '|' + a.note)) continue;
+    attempts.push({ when: a.when, game: a.game, profile: String(a.profile ?? ''), target: String(a.target ?? ''), hit: a.hit ?? null, note: String(a.note ?? '') });
+    seen.add(a.when + '|' + a.note); added++;
+  }
+  attempts.sort((x, y) => (x.when < y.when ? 1 : -1)); attempts = attempts.slice(0, 200); store.set('attempts', attempts);
+  for (const [k, v] of Object.entries(b.extra || {})) {
+    if (!BACKUP_KEY.test(k) || v == null) continue;
+    if (store.get(k, null) == null) store.set(k, v); // never overwrite what this phone already has
+  }
+  target = store.get('target', null);
+  saveProfiles();
+  return { profiles: n, attempts: added };
+}
+function importText(text, render = true) {
+  const m = String(text || '').trim().match(/#(import|backup)=([A-Za-z0-9_-]+)$/);
+  if (!m) { toast("That doesn't look like a Shinykitt link"); return false; }
+  try {
+    if (m[1] === 'import') {
+      const n = mergeProfiles(b64d(m[2]), false);
+      saveProfiles();
+      toast(n ? `Imported ${n} profile${n === 1 ? '' : 's'}` : 'Nothing to import in that link');
+    } else {
+      const r = restoreBackup(b64d(m[2]));
+      toast(`Restored ${r.profiles} profile${r.profiles === 1 ? '' : 's'} and ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}`);
+    }
+  } catch { toast("That link didn't work"); return false; }
+  if (render) { renderChip(); renderProfiles(); loadMons(); }
+  return true;
+}
+function importFromHash(render = false) {
+  if (!/^#(import|backup)=/.test(location.hash)) return;
+  importText(location.hash, render);
   history.replaceState(null, '', location.pathname);
 }
-$('#p-export').addEventListener('click', async () => {
-  if (!profiles.length) { toast('No profiles to share yet'); return; }
-  const link = location.origin + location.pathname + '#import=' + b64e(profiles.map((p) => Object.fromEntries(PROFILE_KEYS.filter((k) => k in p).map((k) => [k, p[k]]))));
-  try { await navigator.clipboard.writeText(link); toast('Import link copied'); }
+window.addEventListener('hashchange', () => importFromHash(true));
+async function copyLink(link, done) {
+  try { await navigator.clipboard.writeText(link); toast(done); }
   catch { const ta = $('#l-copy-fallback'); go('log'); ta.hidden = false; ta.value = link; ta.select(); toast('Select all and copy'); }
+}
+$('#p-export').addEventListener('click', () => {
+  if (!profiles.length) { toast('No profiles to share yet'); return; }
+  copyLink(location.origin + location.pathname + '#import=' + b64e(profiles.map((p) => Object.fromEntries(PROFILE_KEYS.filter((k) => k in p).map((k) => [k, p[k]])))), 'Import link copied');
 });
+$('#p-backup').addEventListener('click', () => {
+  if (!profiles.length && !attempts.length) { toast('Nothing to back up yet'); return; }
+  copyLink(location.origin + location.pathname + '#backup=' + b64e(makeBackup()), 'Full backup copied');
+});
+$('#p-paste-go').addEventListener('click', () => { if (importText($('#p-paste').value)) $('#p-paste').value = ''; });
+
+// ------------------------------------------------------------ version and copy (staging or prod), at the very bottom
+const SK = self.SHINYKITT || { version: 'dev', env: 'dev' };
+$('#app-version').textContent = `SHINYKITT ${SK.version}${SK.env === 'staging' ? ' · STAGING' : ''}`;
+if (SK.env === 'staging') { $('#app-version').classList.add('staging'); $('.brand').classList.add('staging'); $('.brand').textContent = 'SHINYKITT STAGING'; }
 
 // ------------------------------------------------------------ boot
 importFromHash();

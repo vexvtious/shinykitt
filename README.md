@@ -2,7 +2,9 @@
 
 An offline-capable RNG search and timer for retail shiny hunting in **Gen 3** (Emerald, Ruby, Sapphire) and **Gen 4** (Diamond, Pearl, Platinum, HeartGold, SoulSilver).
 
-**Use it:** https://vexvtious.github.io/shinykitt/. Open it once while online, then *Share → Add to Home Screen*. After that it works in airplane mode.
+**Use it:** on blackbird over the WireGuard tunnel at https://10.66.66.1:8458 (staging https://10.66.66.1:8459). The old copy at https://vexvtious.github.io/shinykitt/ stays up until Thomas retires it. Open it once while online with the tunnel on, then *Share → Add to Home Screen*. After that it works in airplane mode and away from home with the tunnel off.
+
+Profiles and attempts are saved per address, so a new address starts empty: on the old copy use **Copy import link** (or **Copy full backup** once it has one), then paste it into **Import** on Setup in the new one.
 
 ## What it does
 
@@ -14,7 +16,25 @@ An offline-capable RNG search and timer for retail shiny hunting in **Gen 3** (E
 - **Find my Secret ID:** enter a caught Pokémon's IVs and nature to get its PID and every Secret ID that would make it shiny.
 - **Copy for Claude:** copies your profile, target, calibration and recent attempts as text to paste into a chat.
 
-Everything runs on your phone. Profiles and attempts are saved on the device only.
+Everything runs on your phone. Profiles and attempts are saved on the device only. **Copy full backup** puts all of it in one link to keep somewhere safe.
+
+## On blackbird
+
+| Copy | Tunnel (Caddy) | Local |
+|---|---|---|
+| Prod | https://10.66.66.1:8458 | 127.0.0.1:8806 |
+| Staging | https://10.66.66.1:8459 | 127.0.0.1:8807 |
+
+Personal use only: blackbird over the WireGuard tunnel, never public. Ports live in `ports.env` and the version in `VERSION` (one place each). Keeps no data on blackbird, so no nightly backup.
+
+- `serve.py`: static server for one copy, 127.0.0.1 only, GET and HEAD, no listings, no dotfiles, WebAssembly as application/wasm.
+- `scripts/deploy.sh staging|prod`: unit tests, copy `docs/` to `deploy/<copy>`, write the version and build into it, run the workflow tests (`tests/WORKFLOWS.md`). Prod only after Thomas says "ship it"; a failed prod run puts the last good copy back.
+- `systemd/user/shinykitt-prod.service`, `shinykitt-staging.service`: the claude user's own services.
+- Caddy sites are in blackbird-scripts (`caddy/Caddyfile` for staging, `caddy/prod.caddy` for prod).
+
+Setup, as claude in ~/projects/shinykitt: `mkdir -p ~/.config/systemd/user && cp systemd/user/shinykitt-*.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now shinykitt-staging`, then `PW_NODE_PATH=<playwright folder> scripts/deploy.sh staging`. After "ship it": `systemctl --user enable --now shinykitt-prod`, `scripts/deploy.sh prod`.
+
+Retiring: the Core's teardown checklist (stop and remove both services, take both sites out of Caddy, free the ports, archive the repo, mark it retired on the map).
 
 ## How it's built
 
@@ -23,7 +43,7 @@ Everything runs on your phone. Profiles and attempts are saved on the device onl
 | `third_party/PokeFinder` | [PokéFinder](https://github.com/Admiral-Fish/PokeFinder), pinned as a git submodule. Only its `Core` library is used (no Qt). |
 | `engine/kit.cpp` | JSON-in/JSON-out bindings over PokéFinder Core, shared by the browser and the command line |
 | `engine/wasm.cpp`, `engine/cli.cpp` | WebAssembly entry point (`docs/engine/pf.js` + `pf.wasm`) and a native CLI (`kit`) |
-| `docs/` | The web app served by GitHub Pages: `index.html`, `app.js`, `worker.js` (engine off the main thread), `sw.js` (offline cache) |
+| `docs/` | The web app: `index.html`, `app.js`, `worker.js` (engine off the main thread), `sw.js` (offline cache), `version.js` (written on deploy) |
 
 ### Rebuilding the engine
 
@@ -38,7 +58,7 @@ cmake -S engine -B build -DPython3_EXECUTABLE=$(which python3.14) && cmake --bui
 emcmake cmake -S engine -B build-wasm -DPython3_EXECUTABLE=$(which python3.14) && cmake --build build-wasm -j
 ```
 
-After changing anything in `docs/`, bump `VERSION` in `docs/sw.js` so installed copies update.
+After changing anything in `docs/`, bump `VERSION` and add a changelog entry; `scripts/deploy.sh` stamps the offline cache so installed copies update.
 
 ### Engine functions
 

@@ -1,9 +1,10 @@
 # Shinykitt: notes for Claude
 
 - Owner: Thomas (GitHub `vexvtious`). He's new to RNG. Explain in plain words.
-- Purpose: offline phone tool (GitHub Pages PWA in `docs/`) + Claude-side command-line copy of the same engine, for retail Gen 3/4 shiny RNG before Pokémon Bank closes (Feb 25, 2027).
+- Purpose: offline phone tool (PWA in `docs/`, served from blackbird over the tunnel: prod :8458, staging :8459; the GitHub Pages copy on `main` stays until Thomas retires it) + Claude-side command-line copy of the same engine, for retail Gen 3/4 shiny RNG before Pokémon Bank closes (Feb 25, 2027).
 - Engine = PokéFinder Core (submodule, GPL-3.0) + `engine/kit.cpp` bindings. Keep the browser and CLI on the same `kitCall` API so results always agree.
 - Building here: needs Python 3.14 (`uv python install 3.14`), `g++-14`, CMake ≥3.31 (`pip install cmake`), emsdk for WASM. See README.
 - Before publishing an engine change, re-run PokéFinder's Gen 3/4 tests (Qt-free harness: shim QTest macros, link test .cpp files against the Core) and confirm 0 failures.
-- When changing `docs/`, bump `VERSION` in `docs/sw.js`.
+- The blackbird work lives on branch `blackbird` until Pages is retired; `main` is what GitHub Pages serves, so don't push to `main` without Thomas's word.
+- When changing `docs/`, bump `VERSION` (the one place), add a CHANGELOG.md entry, deploy to staging and run the tests; prod only on his "ship it".
 - To answer "find me a frame/seed" requests, build `engine` natively and run `./build/kit <fn> '<json>'`. Tell Thomas the same numbers should appear in the app.

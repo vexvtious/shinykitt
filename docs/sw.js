@@ -1,6 +1,8 @@
 // Offline support: the first visit saves every file the app needs; later visits work with no connection.
-// Bump VERSION whenever any file below changes so phones pick up the new copy on their next online launch.
-const VERSION = 'shinykitt-v11';
+// On blackbird, scripts/deploy.sh writes the version (from VERSION, the one place), the copy and the time
+// into BUILD, so every deploy is a new cache and phones pick it up on their next online launch.
+const BUILD = '__BUILD__';
+const VERSION = 'shinykitt-' + BUILD;
 const FILES = [
   './',
   'index.html',
@@ -8,6 +10,7 @@ const FILES = [
   'app.js',
   'worker.js',
   'manifest.webmanifest',
+  'version.js',
   'engine/pf.js',
   'engine/pf.wasm',
   'fonts/vt323.woff2',

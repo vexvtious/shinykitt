@@ -170,6 +170,11 @@
         <summary><h3>Share or back up profiles</h3></summary>
         <p class="hint">Makes a link that adds your profiles to another phone or browser. Opening it imports them; nothing is uploaded anywhere.</p>
         <button class="btn primary wide" id="p-export" type="button">Copy import link</button>
+        <p class="hint">A full backup also carries your attempts log, your TID/SID hunt calibration and your target. Keep a copy somewhere safe, like Notes: everything here lives only on this phone.</p>
+        <button class="btn wide" id="p-backup" type="button">Copy full backup</button>
+        <label class="field" for="p-paste">Paste an import link or a full backup</label>
+        <textarea id="p-paste" class="paste" rows="3" placeholder="Paste the link you copied here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <button class="btn primary wide" id="p-paste-go" type="button">Import</button>
       </details>
 
       <details class="card" id="id-card">
@@ -248,8 +253,10 @@
     <button type="button" data-go="log">LOG</button>
     <button type="button" data-go="setup">SETUP</button>
   </nav>
+  <footer class="ver" id="app-version">SHINYKITT</footer>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
+<script src="version.js"></script>
 <script src="app.js" type="module"></script>
 </body>
 </html>

@@ -130,3 +130,8 @@ h2, h3 { font-family: var(--f-display); font-size: 10px; margin: 4px 0 10px; let
 .target .boot summary { cursor: pointer; list-style: none; font-size: .95em; }
 .target .boot summary::-webkit-details-marker { display: none; }
 .check.flip { margin: 10px 0 2px; font-weight: bold; }
+
+/* Version at the very bottom, and the staging marker */
+.ver { flex: none; text-align: center; font-family: var(--f-display); font-size: 7px; letter-spacing: .06em; color: #8f9985; padding-top: 8px; }
+.ver.staging, .brand.staging { color: var(--gold); }
+.paste { width: 100%; box-sizing: border-box; font-family: var(--f-screen); font-size: 18px; background: var(--lcd-hi); border: 2px solid var(--lcd-ink); border-radius: 0; padding: 4px 6px; margin-bottom: 10px; color: var(--lcd-ink); word-break: break-all; }
