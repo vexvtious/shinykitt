@@ -179,7 +179,7 @@ async function copied(page, button) {
   const TEST_PT = { name: 'TEST Platinum', game: 'platinum', tid: 12345, sid: 54321 };
   const seedDex = (page, lines = DEX_TEST) => page.evaluate((l) => localStorage.setItem('sk.dex.lines', JSON.stringify(l)), lines);
   const dexReady = (page) => page.waitForFunction(() => window.SKDEX && window.SKDEX.ready(), null, { timeout: 30000 });
-  const openDex = async (page) => { await page.click('.tabs [data-go="dex"]'); await dexReady(page); await page.waitForSelector('#dx-grid'); };
+  const openDex = async (page) => { await page.click('.tabs [data-go="dex"]'); await dexReady(page); await page.waitForSelector('#dx-grid, #e-back'); if (await page.$('#e-back')) await page.click('#e-back'); await page.waitForSelector('#dx-grid'); };
   const openEntry = async (page, id) => { await page.evaluate((i) => window.SKDEX.open(i), id); await page.waitForSelector('#e-title'); };
   async function addProfile(page, p) {
     await page.click('.tabs [data-go="setup"]');
