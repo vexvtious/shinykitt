@@ -2,7 +2,8 @@
 
 Newest first. Dates are Toronto time. Versions before 0.12.0 had only a cache number (v1 to v11) in `docs/sw.js`.
 
-## 0.13.1 (2026-12-31)
+## 0.13.1 (2026-12-31, live Dec 31 on :8458)
+- Live Dec 31 2026 as build 0.13.1-prod-20261231171241: 14 unit tests and 19/19 workflows passed on the live copy. Sprites and cries checked by SHA-256 from the hub file and copied into /home/claude/projects/shinykitt-assets.
 - Fixed: long screens (Setup, a long Dex list) no longer draw over the black frame at the bottom and top of the green screen. The frame is now a real border on a wrapper (#lcd-wrap) instead of a shadow on the scrolling screen, which content painted over.
 - Fixed: the Dex's big sprites and cries now reach blackbird. They come from a file in the hub (scripts/get-assets.sh), checked by SHA-256, and never go on GitHub. deploy.sh copies them into the live copy.
 - Tests: 18 checks that an entry's big normal and shiny sprites actually draw (five Pokémon across the eras) and that the icon sheet loads; it used to be fine with the sprites missing. 19 checks every screen on iPhone SE and iPhone 13: nothing wider or taller than the phone, the tabs and version line on screen, nothing sticking out sideways, and nothing drawing over the frame when a screen is scrolled.

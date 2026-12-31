@@ -5,7 +5,7 @@
 #   scripts/get-assets.sh /mnt/storage/hub/shinykitt-dex-assets-1.tar.gz   (once; deploy.sh copies them into each copy it deploys)
 set -e
 NAME=shinykitt-dex-assets-1.tar.gz
-SRC="${1:-/mnt/storage/hub/$NAME}"
+SRC="${1:-/mnt/storage/hub/$NAME}"   # Thomas's copy in the hub is named .tar.bin; pass its path
 SHA=fcac6ec9711b38e1ff5707742eb6da879d54b52d0fcaebe0357ab1587fc4f580
 DEST=/home/claude/projects/shinykitt-assets
 TMP=$(mktemp -d)
