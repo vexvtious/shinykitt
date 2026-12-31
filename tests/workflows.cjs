@@ -342,6 +342,71 @@ async function copied(page, button) {
     } finally { await browser2.close(); }
   });
 
+  await run('18 Dex sprites: an entry shows the big normal and shiny sprites, and the list shows icons', async (page) => {
+    await open(page);
+    await seedDex(page);
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    const icon = await page.evaluate(() => new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth); im.onerror = () => res(0); im.src = 'dex/icons.png'; }));
+    check(icon > 0, 'the icon sheet (dex/icons.png) did not load');
+    for (const id of [1, 248, 493, 649, 807]) {
+      await openEntry(page, id);
+      await page.waitForFunction(() => { const c = document.querySelector('#cv-s'); return c && c.width > 0; }, null, { timeout: 10000 });
+      await page.waitForTimeout(400);
+      const r = await page.evaluate(() => {
+        const ink = (c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; };
+        return { n: ink(document.querySelector('#cv-n')), s: ink(document.querySelector('#cv-s')), missing: !document.querySelector('#dx-nosprite').hidden };
+      });
+      check(!r.missing && r.n > 50 && r.s > 50, `#${id}: big sprites missing (normal ${r.n} px, shiny ${r.s} px drawn). Are dex/sprites on this copy? Run scripts/get-assets.sh, then deploy again`);
+      await page.click('#e-back');
+    }
+  });
+
+  await run('19 Fits the screen: nothing spills off the bottom or the side, on iPhone SE and iPhone 13', async () => {
+    const FIT = () => {
+      const vw = innerWidth, vh = innerHeight, out = [];
+      const de = document.documentElement;
+      if (de.scrollWidth > vw + 1) out.push(`page is ${de.scrollWidth - vw}px wider than the screen`);
+      if (de.scrollHeight > vh + 1) out.push(`page is ${de.scrollHeight - vh}px taller than the screen`);
+      for (const s of ['.tabs', '#app-version']) { const r = document.querySelector(s).getBoundingClientRect(); if (r.bottom > vh + 1) out.push(`${s} ends ${Math.round(r.bottom - vh)}px below the screen`); }
+      const lcd = document.querySelector('#lcd'); const L = lcd.getBoundingClientRect();
+      if (lcd.scrollWidth > lcd.clientWidth + 1) out.push(`the green screen scrolls sideways by ${lcd.scrollWidth - lcd.clientWidth}px`);
+      const nm = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).join('.') : '');
+      const clipped = (e) => { for (let a = e.parentElement; a && a !== lcd; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if (o !== 'visible') return true; } return false; };
+      for (const e of lcd.querySelectorAll('*')) {
+        if (e.closest('[hidden]') || clipped(e)) continue;
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+        if (r.right > L.right + 1 || r.left < L.left - 1) out.push(`${nm(e)} sticks out ${Math.round(Math.max(r.right - L.right, L.left - r.left))}px`);
+        if (out.length > 15) break;
+      }
+      return out;
+    };
+    const problems = [];
+    for (const dev of ['iPhone SE', 'iPhone 13']) {
+      const browser = await webkit.launch();
+      const ctx = await browser.newContext({ ...devices[dev] });
+      await ctx.addInitScript(CAPTURE);
+      const page = await ctx.newPage();
+      try {
+        await open(page);
+        await addProfile(page, TEST_PT);
+        await seedDex(page);
+        await page.reload({ waitUntil: 'load' });
+        const look = async (where) => { await page.waitForTimeout(250); for (const p of await page.evaluate(FIT)) problems.push(`${dev}, ${where}: ${p}`); };
+        await openDex(page); await look('Dex list');
+        await page.evaluate(() => { const d = document.querySelector('#dx-body details'); if (d) d.open = true; }); await look('Dex list, more filters open');
+        await openEntry(page, 248);
+        for (const t of ['plan', 'where', 'info']) { await page.click(`[data-tab="${t}"]`); await look(`Giratina entry, ${t}`); }
+        await page.click('#e-back');
+        await page.click('#dx-games-btn'); await look('Dex games');
+        for (const t of ['search', 'timer', 'log', 'setup']) { await page.click(`.tabs [data-go="${t}"]`); await look(t); }
+        await page.evaluate(() => document.querySelectorAll('#screen-setup details').forEach((d) => { d.open = true; })); await look('setup, everything open');
+      } catch (e) { problems.push(`${dev}: ${e.message.split('\n')[0]}`); }
+      await browser.close();
+    }
+    check(!problems.length, problems.slice(0, 20).join(' | '));
+  });
+
   for (const r of results) console.log(r.join('  '));
   const failed = results.filter((r) => r[0] !== 'PASS').length;
   console.log(`${results.length - failed}/${results.length} workflows passed on ${env}`);
