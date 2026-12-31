@@ -8,3 +8,4 @@
 - The blackbird work lives on branch `blackbird` until Pages is retired; `main` is what GitHub Pages serves, so don't push to `main` without Thomas's word.
 - When changing `docs/`, bump `VERSION` (the one place), add a CHANGELOG.md entry, deploy to staging and run the tests; prod only on his "ship it".
 - To answer "find me a frame/seed" requests, build `engine` natively and run `./build/kit <fn> '<json>'`. Tell Thomas the same numbers should appear in the app.
+- The Dex (0.13.0) is the old Bank Run Shinydex tracker: `docs/dex.js` (screen), `docs/dex-data.js` (hand-vetted game data, Oct 2026), `docs/dex-store.js` (saving, `sk.dex.lines`, one record per evolution chain number), `docs/dex/species.json` and `docs/dex/icons.png`. Sprite sheets and cries are not in git: `scripts/get-assets.sh` puts them in /home/claude/projects/shinykitt-assets and `deploy.sh` copies them in. Never change a species' chain number: saved lines are keyed on it.

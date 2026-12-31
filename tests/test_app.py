@@ -79,6 +79,57 @@ class Offline(unittest.TestCase):
                 self.assertRegex(url, r"^https://github\.com/", f"{name} loads {url}")
 
 
+class Dex(unittest.TestCase):
+    """The shiny tracker moved in from the Bank Run Shinydex (0.13.0)."""
+
+    def test_species_data(self):
+        import json
+        with open(os.path.join(DOCS, "dex", "species.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual(len(data), 807)
+        self.assertEqual([p["id"] for p in data], list(range(1, 808)))
+        for p in data:
+            for k in ("n", "g", "t", "ch", "enc", "av", "fx"):
+                self.assertIn(k, p, (p["id"], k))
+        by = {p["id"]: p for p in data}
+        self.assertEqual(by[487]["n"], "Giratina")
+        self.assertEqual(by[487]["ch"], 248)  # line numbers are the keys of saved lines: they must not change
+        self.assertEqual(by[151]["ch"], 78)
+
+    def test_everything_dex_js_imports_exists(self):
+        data = read("docs", "dex-data.js")
+        exported = set(re.findall(r"^export const (\w+)", data, re.M))
+        imported = re.search(r"import \{([^}]+)\} from './dex-data.js'", read("docs", "dex.js")).group(1)
+        for name in (n.strip() for n in imported.split(",")):
+            self.assertIn(name, exported)
+        self.assertEqual(len(re.findall(r"\{k:'", data)), 10, "ten games")
+
+    def test_big_files_stay_out_of_the_repo(self):
+        # Sprite sheets and cries live on blackbird (scripts/get-assets.sh), never in docs/.
+        self.assertIn("docs/dex/sprites/", read(".gitignore"))
+        self.assertIn("docs/dex/cries/", read(".gitignore"))
+        for root, _, files in os.walk(DOCS):
+            if os.sep + "dex" + os.sep + "sprites" in root + os.sep or os.sep + "dex" + os.sep + "cries" in root + os.sep:
+                continue
+            for f in files:
+                self.assertLess(os.path.getsize(os.path.join(root, f)), 2_500_000, f)
+        self.assertRegex(read("scripts", "get-assets.sh"), r"SHA=[0-9a-f]{64}")
+        self.assertIn("sha256sum -c", read("scripts", "get-assets.sh"))
+
+    def test_dex_tab_and_scripts(self):
+        html = read("docs", "index.html")
+        self.assertIn('data-screen="dex"', html)
+        self.assertIn('data-go="dex"', html)
+        self.assertLess(html.index('src="app.js"'), html.index('src="dex.js"'))
+
+    def test_store_logic(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        r = subprocess.run([node, os.path.join(ROOT, "tests", "dex_store_test.mjs")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr or r.stdout)
+
+
 class Server(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -86,6 +137,9 @@ class Server(unittest.TestCase):
         shutil.copytree(DOCS, os.path.join(cls.tmp, "site"))
         with open(os.path.join(cls.tmp, "site", ".secret"), "w") as f:
             f.write("x")
+        os.makedirs(os.path.join(cls.tmp, "site", "dex", "cries"), exist_ok=True)
+        with open(os.path.join(cls.tmp, "site", "dex", "cries", "g1.mp3"), "wb") as f:
+            f.write(b"ID3")
         s = socket.socket(); s.bind(("127.0.0.1", 0)); cls.port = s.getsockname()[1]; s.close()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "serve.py"), "--dir", os.path.join(cls.tmp, "site"), "--port", str(cls.port)])
         for _ in range(50):
@@ -108,7 +162,9 @@ class Server(unittest.TestCase):
     def test_pages_and_types(self):
         for path, ctype in [("/", "text/html"), ("/app.js", "text/javascript"), ("/sw.js", "text/javascript"),
                             ("/engine/pf.wasm", "application/wasm"), ("/manifest.webmanifest", "application/manifest+json"),
-                            ("/fonts/vt323.woff2", "font/woff2"), ("/icons/icon-192.png", "image/png")]:
+                            ("/fonts/vt323.woff2", "font/woff2"), ("/icons/icon-192.png", "image/png"),
+                            ("/dex/species.json", "application/json"), ("/dex/icons.png", "image/png"),
+                            ("/dex/cries/g1.mp3", "audio/mpeg")]:
             r = self.get(path)
             self.assertEqual(r.status, 200, path)
             self.assertTrue(r.getheader("Content-Type").startswith(ctype), (path, r.getheader("Content-Type")))

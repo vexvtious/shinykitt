@@ -1,4 +1,5 @@
-// Shinykitt — offline RNG search + timer. Engine: PokéFinder (GPL-3.0). Timer maths: EonTimer (MIT).
+// Shinykitt — offline shiny tracker (the Dex, dex.js), RNG search + timer. Engine: PokéFinder (GPL-3.0). Timer maths: EonTimer (MIT).
+import { readLines, mergeLines } from './dex-store.js';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,13 +35,15 @@ const engine = (fn, input) => new Promise((res) => { const id = nextId++; pendin
 engine('version').then((v) => { $('#about-engine').textContent = v.ok ? `Engine: ${v.engine} · kit ${v.kit}` : 'Engine failed to load: ' + v.error; });
 
 // ------------------------------------------------------------ navigation
-function go(name) {
+function go(name, fromDex = false) {
   $$('.screen').forEach((s) => { s.hidden = s.dataset.screen !== name; });
   $$('.tabs button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.go === name));
   if (name === 'timer') renderTimer();
   if (name === 'log') renderLog();
   if (name === 'setup') renderProfiles();
-  $('#lcd').scrollTop = 0;
+  if (name === 'search') renderHunt();
+  if (name === 'dex' && !fromDex) window.SKDEX?.render?.();
+  if (!fromDex) $('#lcd').scrollTop = 0;
   store.set('screen', name);
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
@@ -247,8 +250,9 @@ async function loadMons() {
   $('#s-gen3-range').hidden = !isGen3(p.game);
   $('#s-gen4-range').hidden = isGen3(p.game);
   $('#s-kind-wrap').hidden = !isGen3(p.game);
+  let wildDone = null;
   if (isGen3(p.game)) {
-    engine('wild3Species', { game: p.game }).then((w) => {
+    wildDone = engine('wild3Species', { game: p.game }).then((w) => {
       if (!w.ok) return;
       wildCatalogue = w.species.sort((x, y) => x.name.localeCompare(y.name));
       $('#s-wmon').innerHTML = wildCatalogue.map((x) => `<option value="${x.species}">${esc(x.name)}</option>`).join('');
@@ -269,6 +273,7 @@ async function loadMons() {
   $('#s-mon').innerHTML = catalogue.map((c) => `<optgroup label="${esc(c.name)}">${c.pokemon.map((m) =>
     `<option value="${c.category}:${m.index}" ${m.shinyLocked ? 'disabled' : ''}>${esc(m.name)} · Lv ${m.level}${m.method ? ' · ' + m.method : ''}${m.shinyLocked ? ' (shiny-locked)' : ''}</option>`).join('')}</optgroup>`).join('');
   if (remembered && $(`#s-mon option[value="${remembered}"]`)) $('#s-mon').value = remembered;
+  await wildDone;
 }
 $('#s-mon').addEventListener('change', () => { const p = active(); if (p) store.set('mon.' + p.game, $('#s-mon').value); });
 
@@ -314,6 +319,50 @@ function currentWild() {
   const area = entry?.areas[+$('#s-warea').value];
   return entry && area ? { species: entry.species, name: entry.name, encounter: area.encounter, location: area.location, feebasTile: area.feebasTile, where: `${area.locationName} · ${area.encounterName}` } : null;
 }
+// ------------------------------------------------------------ hunting a Dex line
+// The Dex asks for a game and a Pokémon; Search switches to a profile for that game and picks the Pokémon.
+const huntKey = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+let hunting = store.get('hunt', null);
+function renderHunt() {
+  const p = active();
+  const on = !!(hunting && p && p.game === hunting.game);
+  $('#s-hunt').hidden = !on;
+  if (on) $('#s-hunt-text').textContent = `Hunting the ${hunting.line}${hunting.species && !hunting.line.startsWith(hunting.species) ? ` (${hunting.species})` : ''} in ${GAME_NAME[hunting.game]}`;
+}
+function pickHuntMon(species) {
+  const want = huntKey(species);
+  const same = (x) => huntKey(x.name) === want;
+  const near = (x) => huntKey(x.name).startsWith(want);
+  for (const test of [same, near]) for (const c of catalogue) {
+    const m = c.pokemon.find((x) => test(x) && !x.shinyLocked);
+    if (m) { setKind('static'); $('#s-mon').value = `${c.category}:${m.index}`; store.set('mon.' + active().game, $('#s-mon').value); return 'static'; }
+  }
+  const w = wildCatalogue.find(same) || wildCatalogue.find(near);
+  if (w && isGen3(active().game)) { setKind('wild'); $('#s-wmon').value = w.species; fillAreas(); return 'wild'; }
+  return null;
+}
+async function hunt(h) {
+  if (!h || !GAME_NAME[h.game]) return false;
+  const p = active()?.game === h.game ? active() : profiles.find((x) => x.game === h.game);
+  if (!p) {
+    go('setup'); fillForm(null); $('#p-game').value = h.game; updateFormVisibility();
+    toast(`Add your ${GAME_NAME[h.game]} profile first: its Trainer ID and Secret ID`);
+    return false;
+  }
+  if (p.id !== activeId) { activeId = p.id; saveProfiles(); renderChip(); }
+  hunting = { game: h.game, species: String(h.species || ''), line: String(h.line || h.species || ''), entry: +h.entry || 0, ch: String(h.ch || '') };
+  store.set('hunt', hunting);
+  go('search');
+  await loadMons();
+  const how = pickHuntMon(hunting.species);
+  renderHunt();
+  if (!how) toast(isGen3(p.game) ? `Search doesn't list ${hunting.species} in ${GAME_NAME[p.game]}. Check the Dex entry for where it is.` : `Search covers ${GAME_NAME[p.game]} statics and gifts. ${hunting.species} isn't one, so it's a Cute Charm or wild hunt.`);
+  return !!how;
+}
+$('#s-hunt-clear').addEventListener('click', () => { hunting = null; store.set('hunt', null); renderHunt(); });
+$('#s-hunt-entry').addEventListener('click', () => { if (hunting?.entry && window.SKDEX) window.SKDEX.open(hunting.entry); });
+window.SK = { go, hunt };
+
 const wildMethods = () => [['#s-m1', 'method1'], ['#s-m2', 'method2'], ['#s-m4', 'method4']].filter(([id]) => $(id).checked).map(([, m]) => m);
 
 $('#s-go').addEventListener('click', async () => {
@@ -431,7 +480,29 @@ function gen4Phases(p, delay, second, withCal = true) {
 let run = null; // { phases, start, idx, raf, audio }
 function profileFor(t) { return profiles.find((p) => p.id === t?.profileId) || active(); }
 
+function renderGotIt() {
+  const b = $('#t-gotit');
+  const line = target?.mon && window.SKDEX?.ready?.() ? window.SKDEX.lineFor(target.mon) : null;
+  b.hidden = !line || line.caught;
+  if (line) b.textContent = `★ GOT IT · MARK THE ${line.line.toUpperCase()} CAUGHT`;
+}
+$('#t-gotit').addEventListener('click', () => {
+  const p = profileFor(target);
+  const r = target?.mon && window.SKDEX?.markCaught(target.mon, p?.game);
+  if (!r) { toast("That Pokémon isn't in the Dex"); return; }
+  if (r.already) { toast(`The ${r.line} is already caught`); renderGotIt(); return; }
+  if (!r.ok) { renderGotIt(); return; }
+  attempts.unshift({ when: new Date().toISOString(), game: p?.game || target.game, profile: p?.name || GAME_NAME[p?.game] || '', target: target.summary || '', hit: null, note: `Caught it! Shiny ${target.mon} · marked the ${r.line} caught in the Dex` });
+  attempts = attempts.slice(0, 200); store.set('attempts', attempts);
+  if (hunting && p && hunting.game === p.game) { hunting = null; store.set('hunt', null); }
+  renderGotIt();
+  toast(`★ The ${r.line} is caught. Nice one!`);
+});
+window.addEventListener('sk-dex-ready', () => { renderGotIt(); renderHunt(); });
+window.addEventListener('sk-dex', renderGotIt);
+
 function renderTimer() {
+  renderGotIt();
   const p = timingProfile();
   const tgt = $('#t-target'), fields = $('#t-fields'), calib = $('#t-calibrate'), ins = $('#t-instructions');
   if (!p) { tgt.textContent = 'Add a profile in Setup first.'; fields.innerHTML = calib.innerHTML = ins.textContent = ''; return; }
@@ -833,6 +904,8 @@ function claudeText() {
   if (target) lines.push(`Target: ${target.summary}${target.gen === 4 ? ` | boot ${target.date} ${target.hour}:${String(target.minute).padStart(2, '0')}:${String(target.second).padStart(2, '0')} | delay ${target.delay}` : ` | frame ${target.frame}`}`);
   lines.push('Recent attempts:');
   attempts.slice(0, 15).forEach((a) => lines.push(`- ${a.when} | ${GAME_NAME[a.game]} | ${a.note}`));
+  const dex = window.SKDEX?.summary?.();
+  if (dex) lines.push(dex);
   return lines.join('\n');
 }
 $('#l-copy').addEventListener('click', async () => {
@@ -869,7 +942,7 @@ function makeBackup() {
     const k = localStorage.key(i);
     if (k && k.startsWith('sk.') && BACKUP_KEY.test(k.slice(3))) extra[k.slice(3)] = store.get(k.slice(3), null);
   }
-  return { app: 'shinykitt', v: 1, made: new Date().toISOString(), profiles, active: activeId, attempts, extra };
+  return { app: 'shinykitt', v: 1, made: new Date().toISOString(), profiles, active: activeId, attempts, extra, dex: readLines() };
 }
 function restoreBackup(b) {
   if (!b || b.app !== 'shinykitt' || b.v !== 1) throw new Error('not a backup');
@@ -889,26 +962,33 @@ function restoreBackup(b) {
   }
   target = store.get('target', null);
   saveProfiles();
-  return { profiles: n, attempts: added };
+  const dex = b.dex ? (window.SKDEX ? window.SKDEX.merge(b.dex) : mergeLines(b.dex)) : { added: 0 };
+  return { profiles: n, attempts: added, lines: dex.added };
 }
 function importText(text, render = true) {
-  const m = String(text || '').trim().match(/#(import|backup)=([A-Za-z0-9_-]+)$/);
+  const m = String(text || '').trim().match(/#(import|backup|dex)=([A-Za-z0-9_-]+)$/);
   if (!m) { toast("That doesn't look like a Shinykitt link"); return false; }
   try {
     if (m[1] === 'import') {
       const n = mergeProfiles(b64d(m[2]), false);
       saveProfiles();
       toast(n ? `Imported ${n} profile${n === 1 ? '' : 's'}` : 'Nothing to import in that link');
+    } else if (m[1] === 'dex') {
+      // Target lines and catches from the old Bank Run Shinydex page (or another phone's Dex)
+      const d = b64d(m[2]);
+      if (!d || d.app !== 'shinydex' || !d.lines) throw new Error('not dex lines');
+      const r = window.SKDEX ? window.SKDEX.merge(d.lines) : mergeLines(d.lines);
+      toast(r.added ? `Added ${r.added} Dex line${r.added === 1 ? '' : 's'}${r.kept ? ` (${r.kept} already here)` : ''}` : r.kept ? 'Those Dex lines are already here' : 'Nothing to import in that link');
     } else {
       const r = restoreBackup(b64d(m[2]));
-      toast(`Restored ${r.profiles} profile${r.profiles === 1 ? '' : 's'} and ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}`);
+      toast(`Restored ${r.profiles} profile${r.profiles === 1 ? '' : 's'}, ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}${r.lines ? ` and ${r.lines} Dex line${r.lines === 1 ? '' : 's'}` : ''}`);
     }
   } catch { toast("That link didn't work"); return false; }
   if (render) { renderChip(); renderProfiles(); loadMons(); }
   return true;
 }
 function importFromHash(render = false) {
-  if (!/^#(import|backup)=/.test(location.hash)) return;
+  if (!/^#(import|backup|dex)=/.test(location.hash)) return;
   importText(location.hash, render);
   history.replaceState(null, '', location.pathname);
 }
@@ -922,7 +1002,7 @@ $('#p-export').addEventListener('click', () => {
   copyLink(location.origin + location.pathname + '#import=' + b64e(profiles.map((p) => Object.fromEntries(PROFILE_KEYS.filter((k) => k in p).map((k) => [k, p[k]])))), 'Import link copied');
 });
 $('#p-backup').addEventListener('click', () => {
-  if (!profiles.length && !attempts.length) { toast('Nothing to back up yet'); return; }
+  if (!profiles.length && !attempts.length && !Object.keys(readLines()).length) { toast('Nothing to back up yet'); return; }
   copyLink(location.origin + location.pathname + '#backup=' + b64e(makeBackup()), 'Full backup copied');
 });
 $('#p-paste-go').addEventListener('click', () => { if (importText($('#p-paste').value)) $('#p-paste').value = ''; });

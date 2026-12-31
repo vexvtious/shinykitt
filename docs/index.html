@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Shinykitt</title>
-<meta name="description" content="Offline RNG search and timer for retail Gen 3 and Gen 4 Pokémon, powered by PokéFinder.">
+<meta name="description" content="Offline shiny tracker, RNG search and timer for retail Gen 3 and Gen 4 Pokémon, powered by PokéFinder.">
 <meta name="theme-color" content="#2b2f2a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -23,11 +23,20 @@
   </header>
 
   <main class="lcd" id="lcd">
+    <!-- DEX: the shiny tracker. dex.js draws it. -->
+    <section class="screen" id="screen-dex" data-screen="dex" hidden>
+      <div id="dx-body"><p class="dx-empty">Loading the Pokédex…</p></div>
+    </section>
+
     <!-- SEARCH -->
-    <section class="screen" id="screen-search" data-screen="search">
+    <section class="screen" id="screen-search" data-screen="search" hidden>
       <div class="empty-card" id="search-needs-profile" hidden>
         <p>Add a profile first: your game, Trainer ID and Secret ID.</p>
         <button class="btn" data-go="setup" type="button">Go to Setup</button>
+      </div>
+      <div class="dx-hunt" id="s-hunt" hidden>
+        <p><b>FROM DEX</b><span id="s-hunt-text"></span></p>
+        <div class="row"><button class="btn" type="button" id="s-hunt-entry">Entry</button><button class="btn" type="button" id="s-hunt-clear">Clear</button></div>
       </div>
       <div id="search-body">
         <div class="seg" id="s-kind-wrap" role="tablist" aria-label="Encounter kind">
@@ -106,6 +115,7 @@
     <!-- TIMER -->
     <section class="screen" id="screen-timer" data-screen="timer" hidden>
       <div class="target" id="t-target">No target yet. Pick one from Search, or set the numbers below.</div>
+      <button class="btn wide gotit" id="t-gotit" type="button" hidden>★ GOT IT · MARK CAUGHT IN DEX</button>
       <div class="clock" aria-live="off">
         <div class="phase" id="t-phase">READY</div>
         <div class="digits" id="t-digits">0:00.000</div>
@@ -170,9 +180,9 @@
         <summary><h3>Share or back up profiles</h3></summary>
         <p class="hint">Makes a link that adds your profiles to another phone or browser. Opening it imports them; nothing is uploaded anywhere.</p>
         <button class="btn primary wide" id="p-export" type="button">Copy import link</button>
-        <p class="hint">A full backup also carries your attempts log, your TID/SID hunt calibration and your target. Keep a copy somewhere safe, like Notes: everything here lives only on this phone.</p>
+        <p class="hint">A full backup also carries your attempts log, your TID/SID hunt calibration, your target and your Dex lines. Keep a copy somewhere safe, like Notes: everything here lives only on this phone.</p>
         <button class="btn wide" id="p-backup" type="button">Copy full backup</button>
-        <label class="field" for="p-paste">Paste an import link or a full backup</label>
+        <label class="field" for="p-paste">Paste an import link, a full backup or your Shinydex lines</label>
         <textarea id="p-paste" class="paste" rows="3" placeholder="Paste the link you copied here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
         <button class="btn primary wide" id="p-paste-go" type="button">Import</button>
       </details>
@@ -248,6 +258,7 @@
   </main>
 
   <nav class="tabs" aria-label="Sections">
+    <button type="button" data-go="dex">DEX</button>
     <button type="button" data-go="search" aria-current="page">SEARCH</button>
     <button type="button" data-go="timer">TIMER</button>
     <button type="button" data-go="log">LOG</button>
@@ -258,5 +269,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="version.js"></script>
 <script src="app.js" type="module"></script>
+<script src="dex.js" type="module"></script>
 </body>
 </html>

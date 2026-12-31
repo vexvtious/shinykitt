@@ -4,3 +4,5 @@ build-*/
 node_modules/
 deploy/
 __pycache__/
+docs/dex/sprites/
+docs/dex/cries/

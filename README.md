@@ -18,6 +18,18 @@ Profiles and attempts are saved per address, so a new address starts empty: on t
 
 Everything runs on your phone. Profiles and attempts are saved on the device only. **Copy full backup** puts all of it in one link to keep somewhere safe.
 
+## The Dex
+
+The first tab is the shiny tracker that used to be the Bank Run Shinydex page: every Pokémon from Gens 1 to 7,
+one shiny per evolution line, where each one is in your ten games and the best shiny route there. Your target
+lines and catches are saved on the phone (and in the full backup link). **Hunt it** on an entry opens Search on
+that Pokémon; **Got it** on the Timer marks the line caught.
+
+The big sprite sheets and cries (about 18 MB) are not in this repo. On blackbird, `scripts/get-assets.sh` downloads
+them once from this repo's `dex-assets-1` release, checks the SHA-256, and unpacks them to
+`/home/claude/projects/shinykitt-assets`; `scripts/deploy.sh` copies them into each copy it deploys. Without them
+the Dex still works, with icons only.
+
 ## On blackbird
 
 | Copy | Tunnel (Caddy) | Local |

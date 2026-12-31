@@ -1,4 +1,5 @@
 // End-to-end workflow tests (tests/WORKFLOWS.md), in WebKit at iPhone size, against one copy of Shinykitt.
+// Test data only (TEST profiles, TEST Dex lines), never Thomas's own.
 // NODE_PATH=<folder with playwright> node tests/workflows.cjs http://127.0.0.1:<port>/ staging|prod
 const fs = require('fs');
 const path = require('path');
@@ -165,6 +166,179 @@ async function copied(page, button) {
       check(attempts.length === 2 && attempts[0].note === 'hit 1200, aimed 1210', 'attempts: ' + JSON.stringify(attempts));
       check((await stored(p2, 'idcal.platinum'))?.delay === 3, 'TID/SID calibration missing');
       check((await stored(p2, 'target'))?.summary === 'test target', 'target missing');
+    } finally { await browser2.close(); }
+  });
+
+  // ---------------------------------------------------------------- Dex (0.13.0): the shiny tracker
+  // Test lines only: Giratina line (248) targeted, Mew line (78) caught, Spinda line (165) targeted.
+  const DEX_TEST = {
+    248: { target: true, caught: false, line: 'Giratina', updated: '2026-12-31T12:00:00.000Z' },
+    78: { target: true, caught: true, caughtAs: 151, now: 151, game: 'em', note: 'TEST catch', line: 'Mew', updated: '2026-12-31T12:00:00.000Z' },
+    165: { target: true, caught: false, line: 'Spinda', updated: '2026-12-31T12:00:00.000Z' },
+  };
+  const TEST_PT = { name: 'TEST Platinum', game: 'platinum', tid: 12345, sid: 54321 };
+  const seedDex = (page, lines = DEX_TEST) => page.evaluate((l) => localStorage.setItem('sk.dex.lines', JSON.stringify(l)), lines);
+  const dexReady = (page) => page.waitForFunction(() => window.SKDEX && window.SKDEX.ready(), null, { timeout: 30000 });
+  const openDex = async (page) => { await page.click('.tabs [data-go="dex"]'); await dexReady(page); await page.waitForSelector('#dx-grid'); };
+  const openEntry = async (page, id) => { await page.evaluate((i) => window.SKDEX.open(i), id); await page.waitForSelector('#e-title'); };
+  async function addProfile(page, p) {
+    await page.click('.tabs [data-go="setup"]');
+    await page.fill('#p-name', p.name);
+    await page.selectOption('#p-game', p.game);
+    await page.fill('#p-tid', String(p.tid));
+    await page.fill('#p-sid', String(p.sid));
+    await page.click('#p-form button[type="submit"]');
+    await page.waitForFunction((n) => document.querySelector('#profile-chip').textContent.includes(n), p.name);
+  }
+
+  await run('8 Dex: countdown, tally and the lines still to catch', async (page) => {
+    await open(page);
+    await seedDex(page);
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    check(/^\d+D \d\dH$/.test((await page.textContent('#dx-cd')).trim()), 'no Bank countdown');
+    check((await page.textContent('#dx-tally')).trim() === '1/3', 'tally is ' + await page.textContent('#dx-tally'));
+    const names = await page.$$eval('#dx-grid .dx-tile .nm', (els) => els.map((e) => e.textContent));
+    check(names.includes('Giratina') && names.includes('Spinda') && !names.includes('Mew'), 'to-do list: ' + names.join(','));
+    await page.click('[data-show="caught"]');
+    const caught = await page.$$eval('#dx-grid .dx-tile .nm', (els) => els.map((e) => e.textContent));
+    check(caught.length === 1 && caught[0] === 'Mew', 'caught list: ' + caught.join(','));
+    await page.click('[data-show="all"]');
+    check((await page.$$('#dx-grid .dx-tile')).length === 807, 'ALL should show 807 Pokémon');
+  });
+
+  await run('9 Dex: bring Shinydex lines over with the Import box, twice adds nothing twice', async (page) => {
+    await open(page);
+    await dexReady(page);
+    const link = '#dex=' + b64e({ app: 'shinydex', v: 1, lines: { c248: DEX_TEST[248], c78: DEX_TEST[78] } });
+    await pasteImport(page, link);
+    let lines = await stored(page, 'dex.lines');
+    check(lines && lines['248']?.target && lines['78']?.caught && lines['78'].note === 'TEST catch', 'after import: ' + JSON.stringify(lines));
+    await pasteImport(page, link);
+    lines = await stored(page, 'dex.lines');
+    check(Object.keys(lines).length === 2, 'second import changed things: ' + JSON.stringify(lines));
+  });
+
+  await run('10 Dex: target and catch save, and stay after reopening', async (page) => {
+    await open(page);
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.click('#b-target');
+    await page.click('#b-caught');
+    await page.reload({ waitUntil: 'load' });
+    await dexReady(page);
+    const l = (await stored(page, 'dex.lines'))['248'];
+    check(l && l.target && l.caught && l.caughtAs === 487 && /^\d{4}-\d\d-\d\d$/.test(l.date), 'Giratina line: ' + JSON.stringify(l));
+  });
+
+  await run('11 Dex save: a slow typist who leaves before the save timer still keeps the note', async (page) => {
+    await open(page);
+    await seedDex(page);
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.type('#d-note', 'slow note', { delay: 120 });
+    await page.click('#e-back'); // straight away, before the 0.6 s wait ends
+    check((await stored(page, 'dex.lines'))['248'].note === 'slow note', 'note lost when leaving the entry');
+    await openEntry(page, 487);
+    await page.fill('#d-ball', 'Dusk Ball');
+    // the phone is locked mid-typing
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    check((await stored(page, 'dex.lines'))['248'].ball === 'Dusk Ball', 'ball lost when the app went to the background');
+  });
+
+  await run('12 Dex save: overlapping saves, rapid taps and two open copies, lose nothing', async (page, ctx) => {
+    await open(page);
+    await seedDex(page);
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    await openEntry(page, 443); // Gible line, not in the test data
+    for (let i = 0; i < 7; i++) await page.click('#b-target'); // odd number of taps: ends targeted
+    check((await stored(page, 'dex.lines'))['230']?.target === true, 'rapid taps left the wrong state');
+    // A second copy of the app, open at the same time, changes another line.
+    const p2 = await ctx.newPage();
+    await open(p2);
+    await openDex(p2);
+    await openEntry(p2, 384); // Rayquaza line
+    await openEntry(page, 327); // Spinda line, in the first copy
+    await Promise.all([p2.click('#b-target'), page.click('#b-caught')]);
+    const lines = await stored(page, 'dex.lines');
+    check(lines['200']?.target && lines['165']?.caught && lines['230']?.target && lines['248']?.target && lines['78']?.caught, 'a line was lost: ' + JSON.stringify(Object.keys(lines)));
+  });
+
+  await run('13 Dex save: works offline and keeps what was saved offline', async (page, ctx) => {
+    await open(page);
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
+    await ctx.setOffline(true);
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.click('#b-target');
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    if (await page.$('#e-back')) await page.click('#e-back'); // it reopens on the last entry
+    check((await stored(page, 'dex.lines'))['248']?.target === true, 'offline save lost');
+    check((await page.$$('#dx-grid .dx-tile')).length === 1, 'the Dex did not draw offline');
+  });
+
+  await run('14 Dex save: says so when the phone refuses to save', async (page) => {
+    await open(page);
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.evaluate(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'sk.dex.lines') throw new Error('QuotaExceededError'); return set.call(this, k, v); }; });
+    await page.click('#b-target');
+    await page.waitForFunction(() => /Couldn't save/.test(document.querySelector('#toast').textContent), null, { timeout: 3000 });
+  });
+
+  await run('15 Hunt it: an entry opens Search on that Pokémon with your profile', async (page) => {
+    await open(page);
+    await addProfile(page, TEST_PT);
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.click('#b-hunt');
+    await page.waitForSelector('#s-hunt:not([hidden])', { timeout: 30000 });
+    check(/Giratina/.test(await page.textContent('#s-hunt-text')), 'banner: ' + await page.textContent('#s-hunt-text'));
+    await page.waitForFunction(() => /Giratina/.test(document.querySelector('#s-mon').selectedOptions[0]?.textContent || ''), null, { timeout: 30000 })
+      .catch(async () => { throw new Error('Search picked ' + await page.$eval('#s-mon', (s) => s.selectedOptions[0]?.textContent || 'nothing')); });
+    await search(page);
+  });
+
+  await run('16 Got it: the Timer marks the line caught and logs it', async (page) => {
+    await open(page);
+    await addProfile(page, TEST_PT);
+    await page.evaluate(() => {
+      const p = JSON.parse(localStorage.getItem('sk.profiles'))[0];
+      localStorage.setItem('sk.target', JSON.stringify({ gen: 4, game: 'platinum', profileId: p.id, mon: 'Giratina', year: 2009, date: '2009-01-01', hour: 10, minute: 0, second: 30, delay: 600, seed: '00000000', advances: 1, summary: 'Giratina · TEST target' }));
+    });
+    await page.reload({ waitUntil: 'load' });
+    await dexReady(page);
+    await page.click('.tabs [data-go="timer"]');
+    await page.waitForSelector('#t-gotit:not([hidden])');
+    await page.click('#t-gotit');
+    const l = (await stored(page, 'dex.lines'))['248'];
+    check(l && l.caught && l.game === 'pt', 'line not caught: ' + JSON.stringify(l));
+    check(/Caught it! Shiny Giratina/.test((await stored(page, 'attempts'))[0].note), 'catch not logged');
+    check(await page.isHidden('#t-gotit'), 'button still showing');
+  });
+
+  await run('17 Full backup carries the Dex lines to another phone', async (page) => {
+    await open(page);
+    await addTestProfile(page);
+    await seedDex(page);
+    await page.reload({ waitUntil: 'load' });
+    await dexReady(page);
+    const link = await copied(page, '#p-backup');
+    const browser2 = await webkit.launch();
+    const ctx2 = await browser2.newContext({ ...devices['iPhone 13'] });
+    const p2 = await ctx2.newPage();
+    try {
+      await open(p2);
+      await dexReady(p2);
+      await pasteImport(p2, link);
+      const lines = await stored(p2, 'dex.lines');
+      check(lines && Object.keys(lines).length === 3 && lines['78'].note === 'TEST catch', 'Dex lines: ' + JSON.stringify(lines));
     } finally { await browser2.close(); }
   });
 

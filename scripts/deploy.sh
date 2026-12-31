@@ -18,6 +18,13 @@ mkdir -p deploy
 NEW="$ROOT/deploy/.$ENV-new"; DEST="$ROOT/deploy/$ENV"; PREV="$ROOT/deploy/.$ENV-prev"
 rm -rf "$NEW"; mkdir -p "$NEW"
 cp -r docs/. "$NEW"/
+# The Dex's sprite sheets and cries live on blackbird only (scripts/get-assets.sh puts them there).
+ASSETS=/home/claude/projects/shinykitt-assets/dex
+if [ -d "$ASSETS/sprites" ] && [ -d "$ASSETS/cries" ]; then
+  cp -r "$ASSETS/sprites" "$ASSETS/cries" "$NEW/dex/"
+else
+  echo "Note: no Dex sprites or cries in $ASSETS yet (run scripts/get-assets.sh). The Dex works without them."
+fi
 printf "// Written by scripts/deploy.sh from VERSION.\nself.SHINYKITT = { version: '%s', env: '%s' };\n" "$VERSION" "$ENV" > "$NEW/version.js"
 sed -i "s/__BUILD__/$BUILD/" "$NEW/sw.js"
 grep -q "'$BUILD'" "$NEW/sw.js" || { echo "Couldn't stamp the build into sw.js"; exit 1; }

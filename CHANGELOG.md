@@ -2,6 +2,18 @@
 
 Newest first. Dates are Toronto time. Versions before 0.12.0 had only a cache number (v1 to v11) in `docs/sw.js`.
 
+## 0.13.0 (2026-12-31, built; staging after 0.12.0 is on prod)
+- New: **the Dex** (Thomas's ask: "The tracker should be merged into ShinyKitt."). The Bank Run Shinydex now lives in Shinykitt as the first tab: all 807 Pokémon from Gens 1 to 7, one shiny per evolution line, where each one is in your ten games and its best shiny route there, the Bank countdown, and your lines-done count.
+- Dex list: TO DO, CAUGHT and ALL at the top; game, search, generation, Cute Charm, suggested and RNG filters under More filters; one tile per species or per line; GAMES shows the path to HOME and each game's verdict, methods, tools and guides.
+- Dex entry: normal and shiny sprites side by side (front and back, five sprite eras), the cry, the best route, TARGET LINE and MARK CAUGHT, and PLAN, WHERE and INFO tabs, including the special routes and the Channel Jirachi spreads.
+- New: **Hunt it**. An entry's red button opens Search on that Pokémon with your profile for the game (Emerald, Ruby, Diamond, Platinum or HeartGold), with a FROM DEX banner. With no profile for that game it takes you to Setup.
+- New: **Got it** on the Timer. When the target is a Dex Pokémon, one press marks its line caught (game and date filled in) and logs the catch.
+- Your Dex lines are saved on this phone, go into the full backup link, and come in from the old Shinydex page through the Import box (a `#dex=` link). Copy for Claude now adds your caught and still-to-catch lines.
+- Saving: each save changes only its own line, so two open copies never undo each other; notes save 0.6 s after typing stops, and straight away when you leave the entry or the app goes to the background; if the phone refuses to save, it says so.
+- Offline: the Dex data and icons are part of the offline copy. The big sprite sheets and cries (about 18 MB) stay on blackbird, out of GitHub (`scripts/get-assets.sh` fetches and checks them; `deploy.sh` copies them in), and save to the phone as you open entries or all at once from GAMES. They keep their own cache, so updates don't make you download them again.
+- Left out from the Shinydex: the dated October plan on its GAMES screen, since those dates have passed.
+- Tests: 10 new workflow tests (8 to 17 in tests/WORKFLOWS.md), including slow, overlapping and offline saves and a refused save, plus unit tests for the data, the saving code and the server.
+
 ## 0.12.0 (2026-12-31, on staging first)
 - Moving to blackbird (Thomas's ask: "Can we move ShinyKitt over to blackbird?"): prod at https://10.66.66.1:8458 and staging at https://10.66.66.1:8459, over the WireGuard tunnel only, as the claude user's own services (127.0.0.1:8806 and 8807). The GitHub Pages copy stays up until Thomas says otherwise.
 - New: **Copy full backup** makes a link that carries everything this phone keeps: profiles with their calibration, the attempts log, the TID/SID hunt calibration, the target and your last choices. Paste it into the new **Import** box on Setup (or open it) to bring it all back; importing the same backup twice adds nothing twice, and it never overwrites what's already there except the profiles it names.
