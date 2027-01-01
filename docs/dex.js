@@ -3,6 +3,7 @@
 // shiny route there. "Hunt it" opens Search on that Pokémon; "Got it" on the Timer marks the line caught.
 import { BANK_CLOSE, GEN_LABEL, TYPE_COL, ERA, META, STATUS_TXT, RANK, GEN4, GAMES, GAME, ORDER, TYPE_LABEL, SPECIAL, CHANNEL, SUGG } from './dex-data.js';
 import { readLines, writeLine, mergeLines } from './dex-store.js';
+import { startSync, syncText } from './dex-sync.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -523,10 +524,17 @@ window.SKDEX = {
     const todo = [], done = [];
     for (const ch of LINE_ORDER) { const st = LS[ch]; if (!st) continue; if (st.caught) done.push(`${lineLabel(ch).n}${st.game ? ' (' + GAME[st.game].name + ')' : ''}`); else if (st.target) todo.push(lineLabel(ch).n); }
     const { t, c } = counts();
-    return [`Dex: ${c} of ${t} target lines caught`, `Caught: ${done.join(', ') || 'none yet'}`, `Still to catch: ${todo.join(', ') || 'none'}`].join('\n');
+    return [`Dex: ${c} of ${t} target lines caught`, `Caught: ${done.join(', ') || 'none yet'}`, `Still to catch: ${todo.join(', ') || 'none'}`, syncText()].join('\n');
   },
   render,
 };
+
+// ------------------------------------------------------------ blackbird (docs/dex-sync.js)
+function showSync() { const el = $('#about-sync'); if (el) el.textContent = syncText(); }
+window.addEventListener('sk-dex-sync', showSync);
+window.addEventListener('sk-dex', showSync);
+showSync();
+startSync();
 
 // ------------------------------------------------------------ boot
 setInterval(tick, 30000);

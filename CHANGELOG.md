@@ -2,6 +2,16 @@
 
 Newest first. Dates are Toronto time. Versions before 0.12.0 had only a cache number (v1 to v11) in `docs/sw.js`.
 
+## 0.14.0 (2027-01-01, waiting for Thomas's "ship it")
+- New: **your Dex marks are saved on blackbird too** (Thomas's ask: "Can we make it so that it's actually shared with the server?"). The phone still saves every mark first, so the Dex works the same with no connection. Whenever the app is open with the tunnel on, changed lines go to blackbird and anything newer comes back, line by line (the newest change to a line wins, so two phones or two open copies never undo each other's other lines). A cleared line clears everywhere.
+- The first sync from a phone merges gently: for a line both sides have, the newer record stays and fills in anything it's missing from the other, above all a catch. That's how Thomas's 9 catches from the old Bank Run Shinydex (Mew, Smeargle, Ralts, Kyogre, Groudon, Rayquaza, Chikorita, Cyndaquil, Totodile) join his 79 new target lines without losing either. They go on blackbird with `scripts/dex-import.py --only-caught` (one time).
+- Setup > About says where the marks stand: saved on blackbird too (with the last sync time), or how many changes are waiting for the tunnel. Copy for Claude adds the same line.
+- Claude can read the marks without a paste: `GET /api/dex/summary.txt` on blackbird (read-only, the Dex part of Copy for Claude), or `/home/claude/projects/shinykitt-data/dex.json`.
+- Nightly backup: `scripts/nightly-backup.sh` copies the marks to /mnt/storage/backups/claude/shinykitt every night at 11:55 PM (crontab of claude), keeping 60 nights.
+- Server: `serve.py --data` adds `/api/dex` (GET, and POST from the app only: it must send the app's own header, which another site can't, with a 1 MB cap). The marks file is replaced whole on every change, under a lock, so it's never half-written.
+- One copy: staging is retired (Thomas, Dec 31: "Retire them"). `scripts/deploy.sh` now takes no copy name; it runs the workflow tests on the new copy first, each on a throwaway server with its own empty marks folder (never Thomas's marks), and only then swaps it in and restarts the service if the server code changed. Ports 8459 and 8807 are free.
+- Tests: 7 new workflow tests (20 to 26: marks reach blackbird, another phone, offline, slow, overlapping, first sync with old catches, blackbird refusing) and unit tests for the merge rules, four writers at once, the import, the backup and the phone's sync code against a real server.
+
 ## 0.13.1 (2026-12-31, live Dec 31 on :8458)
 - Live Dec 31 2026 as build 0.13.1-prod-20261231171241: 14 unit tests and 19/19 workflows passed on the live copy. Sprites and cries checked by SHA-256 from the hub file and copied into /home/claude/projects/shinykitt-assets.
 - Fixed: long screens (Setup, a long Dex list) no longer draw over the black frame at the bottom and top of the green screen. The frame is now a real border on a wrapper (#lcd-wrap) instead of a shadow on the scrolling screen, which content painted over.

@@ -1,10 +1,10 @@
 [Unit]
-Description=Shinykitt (prod), user service of claude, 127.0.0.1 only (port from ports.env)
+Description=Shinykitt, user service of claude, 127.0.0.1 only (port from ports.env); Dex marks in shinykitt-data
 
 [Service]
 WorkingDirectory=/home/claude/projects/shinykitt
 EnvironmentFile=/home/claude/projects/shinykitt/ports.env
-ExecStart=/usr/bin/python3 /home/claude/projects/shinykitt/serve.py --dir deploy/prod --port ${PROD_LOCAL}
+ExecStart=/usr/bin/python3 /home/claude/projects/shinykitt/serve.py --dir deploy/prod --port ${PROD_LOCAL} --data /home/claude/projects/shinykitt-data
 Restart=on-failure
 NoNewPrivileges=yes
 

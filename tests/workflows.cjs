@@ -1,14 +1,23 @@
 // End-to-end workflow tests (tests/WORKFLOWS.md), in WebKit at iPhone size, against one copy of Shinykitt.
 // Test data only (TEST profiles, TEST Dex lines), never Thomas's own.
-// NODE_PATH=<folder with playwright> node tests/workflows.cjs http://127.0.0.1:<port>/ staging|prod
+//   NODE_PATH=<folder with playwright> node tests/workflows.cjs <built copy folder> prod   (what deploy.sh runs)
+// Each test gets its own throwaway server (serve.py on a free 127.0.0.1 port) with its own empty marks folder,
+// so tests never see each other's marks and never touch Thomas's. A URL instead of a folder tests that running
+// copy without the blackbird sync checks' isolation (don't use it against the live copy).
 const fs = require('fs');
+const os = require('os');
+const net = require('net');
 const path = require('path');
+const { spawn } = require('child_process');
 const { webkit, devices } = require('playwright');
-const base = process.argv[2] || 'http://127.0.0.1:8807/';
-const env = process.argv[3] || 'staging';
+const target = process.argv[2] || 'http://127.0.0.1:8806/';
+const SITE = /^https?:/.test(target) ? null : path.resolve(target);
+let base = SITE ? null : target;
+const env = process.argv[3] || 'prod';
 const version = fs.readFileSync(path.join(__dirname, '..', 'VERSION'), 'utf8').trim();
 const results = [];
 const check = (c, m) => { if (!c) throw new Error(m); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64e = (o) => Buffer.from(JSON.stringify(o), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const TEST = { name: 'TEST Emerald', game: 'emerald', tid: 12345, sid: 54321 };
 // Catch what the app copies, so the tests can read the link it made.
@@ -17,16 +26,36 @@ const CAPTURE = () => {
   try { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); } catch {}
 };
 
-async function run(name, fn) {
+// A throwaway blackbird for one test: the built copy, a free port, an empty marks folder.
+const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); s.on('error', rej); });
+async function startServer() {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-wf-marks-'));
+  const port = await freePort();
+  const proc = spawn('python3', [path.join(__dirname, '..', 'serve.py'), '--dir', SITE, '--port', String(port), '--data', data], { stdio: 'ignore' });
+  const url = `http://127.0.0.1:${port}/`;
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(url + 'version.js')).ok) break; } catch { /* not up yet */ } await sleep(100); }
+  return {
+    url,
+    lines: async () => (await (await fetch(url + 'api/dex')).json()).lines,
+    post: async (lines, first = false) => (await fetch(url + 'api/dex', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shinykitt': '1' }, body: JSON.stringify({ lines, first }) })).json(),
+    stop: () => { proc.kill(); fs.rmSync(data, { recursive: true, force: true }); },
+  };
+}
+
+async function run(name, fn, opts = {}) {
+  const srv = SITE ? await startServer() : null;
+  if (srv) base = srv.url;
   const browser = await webkit.launch();
-  const ctx = await browser.newContext({ ...devices['iPhone 13'] });
+  const ctx = await browser.newContext({ ...devices['iPhone 13'], ...(opts.noWorker ? { serviceWorkers: 'block' } : {}) });
   await ctx.addInitScript(CAPTURE);
   const page = await ctx.newPage();
   try {
-    await fn(page, ctx);
+    check(!opts.needsServer || srv, 'needs a built copy folder, not a URL');
+    await fn(page, ctx, srv, browser);
     results.push(['PASS', name]);
   } catch (e) { results.push(['FAIL', name, e.message.split('\n')[0]]); }
   await browser.close();
+  if (srv) srv.stop();
 }
 const open = async (page, hash = '') => { await page.goto(base + hash, { waitUntil: 'load' }); await page.waitForSelector('#app-version'); };
 const engineReady = (page) => page.waitForFunction(() => /^Engine: /.test(document.querySelector('#about-engine').textContent), null, { timeout: 30000 });
@@ -70,7 +99,7 @@ async function copied(page, button) {
     await engineReady(page);
     check(!(await page.isHidden('#screen-setup')), 'Setup should show with no profile');
     const ver = await page.textContent('#app-version');
-    const want = `SHINYKITT ${version}` + (env === 'staging' ? ' · STAGING' : '');
+    const want = `SHINYKITT ${version}`;
     check(ver.trim() === want, `bottom line is "${ver}", wanted "${want}"`);
     const last = await page.evaluate(() => { const d = document.querySelector('.device'); return d.lastElementChild.id; });
     check(last === 'app-version', 'version is not the last thing on the page');
@@ -418,6 +447,163 @@ async function copied(page, button) {
     }
     check(!problems.length, problems.slice(0, 20).join(' | '));
   });
+
+  // ---------------------------------------------------------------- Dex marks on blackbird (0.14.0)
+  const synced = (page, ms = 20000) => page.waitForFunction(() => {
+    const s = JSON.parse(localStorage.getItem('sk.dex.sync') || '{}'), o = JSON.parse(localStorage.getItem('sk.dex.out') || '{}');
+    return s.joined && !Object.keys(o).length;
+  }, null, { timeout: ms }).catch(() => { throw new Error('the phone did not finish syncing with blackbird'); });
+  const waiting = (page) => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sk.dex.out') || '{}')).length);
+  const syncLine = async (page) => { await page.click('.tabs [data-go="setup"]'); await page.evaluate(() => { document.querySelector('#about-sync').closest('details').open = true; }); return page.textContent('#about-sync'); };
+  const until = async (fn, what, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return; } catch { /* try again */ } await sleep(250); } throw new Error('timed out: ' + what); };
+
+  await run('20 Blackbird: a Dex mark reaches blackbird, Setup says so, and Claude can read it', async (page, ctx, srv) => {
+    await open(page);
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.click('#b-target');
+    await page.click('#b-caught');
+    await synced(page);
+    const l = (await srv.lines())['248'];
+    check(l && l.target && l.caught && l.caughtAs === 487 && l.line === 'Giratina', 'on blackbird: ' + JSON.stringify(l));
+    check(/saved on blackbird too/.test(await syncLine(page)), 'Setup says: ' + await page.textContent('#about-sync'));
+    const txt = await (await fetch(srv.url + 'api/dex/summary.txt')).text();
+    check(/Dex: 1 of 1 target lines caught/.test(txt) && /Caught: Giratina/.test(txt), 'summary: ' + txt);
+  }, { needsServer: true });
+
+  await run('21 Blackbird: another phone sees the same Dex, and a cleared line clears there too', async (page, ctx, srv, browser) => {
+    await open(page);
+    await seedDex(page);
+    await page.reload({ waitUntil: 'load' });
+    await dexReady(page);
+    await until(async () => Object.keys(await srv.lines()).length === 3, 'phone A\'s test lines on blackbird');
+    const ctx2 = await browser.newContext({ ...devices['iPhone 13'] });
+    const b = await ctx2.newPage();
+    await open(b);
+    await openDex(b);
+    await synced(b);
+    await until(async () => (await b.textContent('#dx-tally')).trim() === '1/3', 'phone B shows 1/3');
+    await openEntry(b, 327);
+    await b.click('#b-target'); // Spinda: untargeted, nothing else on it, so the line is cleared
+    await synced(b);
+    check((await srv.lines())['165']?.gone === true, 'the clear did not reach blackbird');
+    await page.reload({ waitUntil: 'load' });
+    await dexReady(page);
+    await until(async () => !(await stored(page, 'dex.lines'))['165'], 'phone A still has Spinda');
+    await openDex(page);
+    check((await page.textContent('#dx-tally')).trim() === '1/2', 'phone A tally ' + await page.textContent('#dx-tally'));
+  }, { needsServer: true });
+
+  await run('22 Blackbird offline: marks save on the phone, wait, and go up when the tunnel is back', async (page, ctx, srv) => {
+    await open(page);
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
+    await synced(page);
+    await ctx.setOffline(true);
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.click('#b-target');
+    await openEntry(page, 327);
+    await page.click('#b-caught');
+    await page.reload({ waitUntil: 'load' }); // reopened with no connection: still there
+    await dexReady(page);
+    const lines = await stored(page, 'dex.lines');
+    check(lines['248']?.target && lines['165']?.caught, 'offline marks lost: ' + JSON.stringify(lines));
+    check(await waiting(page) === 2, 'waiting: ' + await waiting(page));
+    check(/2 changes saved on this phone, waiting for blackbird/.test(await syncLine(page)), 'Setup says: ' + await page.textContent('#about-sync'));
+    check(!(await srv.lines())['248'], 'reached blackbird while offline?');
+    await ctx.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await synced(page);
+    const s = await srv.lines();
+    check(s['248']?.target && s['165']?.caught, 'on blackbird after the tunnel came back: ' + JSON.stringify(s));
+  }, { needsServer: true });
+
+  await run('23 Blackbird slow: a mark made while a slow sync is on its way is kept and goes up next', async (page, ctx, srv) => {
+    await page.route('**/api/dex', async (route) => { await sleep(3000); await route.continue(); });
+    await open(page);
+    await openDex(page);
+    await sleep(500);
+    await openEntry(page, 487);
+    await page.click('#b-target');
+    await sleep(1600);                       // its sync is out now, held up for 3 s
+    await openEntry(page, 327);
+    await page.click('#b-target');           // made while that sync is on its way
+    await until(async () => (await srv.lines())['248'], 'the first mark on blackbird');
+    await sleep(300);
+    check((await stored(page, 'dex.lines'))['165']?.target, 'the older answer undid the newer mark');
+    await synced(page, 30000);
+    const s = await srv.lines();
+    check(s['248']?.target && s['165']?.target, 'on blackbird: ' + JSON.stringify(Object.keys(s)));
+  }, { needsServer: true, noWorker: true });
+
+  await run('24 Blackbird overlapping: two copies and another phone all sync at once, nothing lost', async (page, ctx, srv) => {
+    await open(page);
+    await seedDex(page);
+    await page.reload({ waitUntil: 'load' });
+    await openDex(page);
+    const p2 = await ctx.newPage();
+    await open(p2);
+    await openDex(p2);
+    await openEntry(page, 443); // Gible line
+    await openEntry(p2, 384);   // Rayquaza line
+    await Promise.all([
+      page.click('#b-target'),
+      p2.click('#b-target'),
+      srv.post({ 75: { target: true, line: 'Moltres', updated: new Date().toISOString() } }), // another phone
+    ]);
+    await synced(page); await synced(p2);
+    await until(async () => { const s = await srv.lines(); return ['230', '200', '75', '248', '78', '165'].every((k) => s[k]?.target); }, 'all six lines on blackbird');
+    await page.reload({ waitUntil: 'load' });
+    await dexReady(page);
+    await until(async () => { const l = await stored(page, 'dex.lines'); return ['230', '200', '75', '248', '78', '165'].every((k) => l[k]?.target); }, 'all six lines on the phone');
+  }, { needsServer: true });
+
+  await run('25 Blackbird first sync: old catches on blackbird fill in, the phone\'s own marks stay', async (page, ctx, srv) => {
+    // The old tracker's catches are on blackbird first (scripts/dex-import.py), as for Thomas.
+    await srv.post({
+      78: { target: true, caught: true, caughtAs: 151, now: 151, game: 'em', note: 'TEST old catch', line: 'Mew', updated: '2026-10-12T17:52:54.585Z' },
+      248: { target: true, caught: true, caughtAs: 487, now: 487, date: '2026-10-12', line: 'Giratina', updated: '2026-10-12T18:14:58.547Z' },
+    }, true);
+    // A phone from 0.13.1: lines on the phone only, never synced.
+    await ctx.addInitScript(() => {
+      if (localStorage.getItem('sk.dex.lines')) return;
+      localStorage.setItem('sk.dex.lines', JSON.stringify({
+        248: { target: true, caught: false, note: 'TEST phone note', line: 'Giratina', updated: '2026-12-31T20:00:00.000Z' },
+        165: { target: true, caught: false, line: 'Spinda', updated: '2026-12-31T20:01:00.000Z' },
+      }));
+    });
+    await open(page);
+    await dexReady(page);
+    await synced(page);
+    const l = await stored(page, 'dex.lines');
+    check(l['248']?.caught && l['248'].caughtAs === 487 && l['248'].note === 'TEST phone note' && l['248'].target, 'Giratina: ' + JSON.stringify(l['248']));
+    check(l['165']?.target && !l['165'].caught, 'Spinda: ' + JSON.stringify(l['165']));
+    check(l['78']?.caught && l['78'].note === 'TEST old catch', 'Mew: ' + JSON.stringify(l['78']));
+    await openDex(page);
+    await until(async () => (await page.textContent('#dx-tally')).trim() === '2/3', 'tally 2/3, it is ' + await page.textContent('#dx-tally'));
+    const s = await srv.lines();
+    check(s['248']?.caught && s['248'].note === 'TEST phone note' && s['165']?.target, 'blackbird: ' + JSON.stringify(s));
+  }, { needsServer: true });
+
+  await run('26 Blackbird refuses: the mark stays on the phone, no false "Couldn\'t save", and goes up later', async (page, ctx, srv) => {
+    await page.route('**/api/dex', (route) => route.fulfill({ status: 500, body: '{}' }));
+    await open(page);
+    await openDex(page);
+    await openEntry(page, 487);
+    await page.click('#b-target');
+    await sleep(2500);
+    check(!/Couldn't save/.test(await page.textContent('#toast')), 'said "Couldn\'t save" for a blackbird problem');
+    check((await stored(page, 'dex.lines'))['248']?.target, 'the mark is not on the phone');
+    check(await waiting(page) === 1, 'waiting: ' + await waiting(page));
+    check(/waiting for blackbird|on this phone only/.test(await syncLine(page)), 'Setup says: ' + await page.textContent('#about-sync'));
+    await page.unroute('**/api/dex');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await synced(page);
+    check((await srv.lines())['248']?.target, 'not on blackbird after it answered');
+  }, { needsServer: true, noWorker: true });
 
   for (const r of results) console.log(r.join('  '));
   const failed = results.filter((r) => r[0] !== 'PASS').length;

@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""Serve one copy of Shinykitt (prod or staging) on 127.0.0.1 only.
+"""Serve Shinykitt on 127.0.0.1 only (Caddy puts it on the tunnel).
 
 Static files from the app folder, no directory listing, no dotfiles, GET and HEAD only.
 WebAssembly goes out as application/wasm so the engine can stream-compile.
-    python3 serve.py --dir deploy/staging --port 8807
+With --data, the Dex marks live there too (dexsync.py):
+    GET  /api/dex              every line on blackbird, as JSON
+    POST /api/dex              {"lines": {...}, "first": bool} from the phone; answers with every line after the merge
+    GET  /api/dex/summary.txt  the Dex part of Copy for Claude, for the main chat (read-only)
+    python3 serve.py --dir deploy/prod --port 8806 --data /home/claude/projects/shinykitt-data
 """
-import argparse, functools, http.server, os
+import argparse, functools, http.server, json, os
+
+import dexsync
+
+MAX_BODY = 1_000_000
 
 TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -18,6 +26,52 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     server_version = "Shinykitt"
     sys_version = ""
     extensions_map = dict(TYPES)
+
+    def __init__(self, *args, store=None, **kw):
+        self.store = store
+        super().__init__(*args, **kw)
+
+    def _api_path(self):
+        bare = self.path.split("?")[0].split("#")[0]
+        return bare if bare.startswith("/api/") else None
+
+    def _send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self._api = True
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def _json(self, code, obj):
+        self._send(code, json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
+
+    def _api_get(self, path):
+        if self.store is None:
+            return self.send_error(404)
+        try:
+            d = self.store.read()
+        except (OSError, ValueError):
+            return self._json(500, {"error": "marks file unreadable"})
+        if path == "/api/dex":
+            return self._json(200, d)
+        if path == "/api/dex/summary.txt":
+            return self._send(200, dexsync.summary(d), "text/plain; charset=utf-8")
+        return self.send_error(404)
+
+    def do_GET(self):
+        path = self._api_path()
+        if path:
+            return self._api_get(path)
+        return super().do_GET()
+
+    def do_HEAD(self):
+        path = self._api_path()
+        if path:
+            return self._api_get(path)
+        return super().do_HEAD()
 
     def send_head(self):
         bare = self.path.split("?")[0].split("#")[0]
@@ -37,14 +91,40 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         # Always revalidate: the service worker keeps the offline copy, so the server never has to.
-        self.send_header("Cache-Control", "no-cache")
+        # The marks are never stored by anything in between.
+        self.send_header("Cache-Control", "no-store" if getattr(self, "_api", False) else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
         super().end_headers()
 
     def do_POST(self):
-        self.send_error(405)
+        if self._api_path() != "/api/dex" or self.store is None:
+            return self.send_error(405)
+        # Only the app itself: a page elsewhere can't send this header without the browser asking first,
+        # and this server never says yes to that.
+        if (self.headers.get("X-Shinykitt") != "1"
+                or not (self.headers.get("Content-Type") or "").startswith("application/json")):
+            return self._json(403, {"error": "not from Shinykitt"})
+        try:
+            n = int(self.headers.get("Content-Length") or "0")
+        except ValueError:
+            n = -1
+        if n <= 0 or n > MAX_BODY:
+            return self._json(413 if n > MAX_BODY else 400, {"error": "bad size"})
+        try:
+            body = json.loads(self.rfile.read(n).decode("utf-8"))
+            lines = body["lines"]
+            first = body.get("first") is True
+            if not isinstance(lines, dict):
+                raise ValueError
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+            return self._json(400, {"error": "not Dex lines"})
+        try:
+            d = self.store.merge(lines, gentle=first)
+        except (OSError, ValueError):
+            return self._json(500, {"error": "couldn't save on blackbird"})
+        return self._json(200, d)
 
     def log_message(self, fmt, *args):
         pass
@@ -55,8 +135,10 @@ def main():
     ap.add_argument("--dir", required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--data", help="folder for the Dex marks (dex.json); without it the app keeps marks on the phone only")
     a = ap.parse_args()
-    handler = functools.partial(Handler, directory=os.path.abspath(a.dir))
+    store = dexsync.Store(a.data) if a.data else None
+    handler = functools.partial(Handler, directory=os.path.abspath(a.dir), store=store)
     http.server.ThreadingHTTPServer((a.host, a.port), handler).serve_forever()
 
 

@@ -32,18 +32,27 @@ def ports():
 
 
 class Ports(unittest.TestCase):
-    def test_four_ports_all_free(self):
+    def test_one_copy_two_ports_both_free(self):
+        # One environment since Jan 2027: staging (8459/8807) is retired.
         p = ports()
-        self.assertEqual(set(p), {"PROD_PUBLIC", "PROD_LOCAL", "STAGING_PUBLIC", "STAGING_LOCAL"})
-        self.assertEqual(len(set(p.values())), 4)
+        self.assertEqual(set(p), {"PROD_PUBLIC", "PROD_LOCAL"})
+        self.assertEqual(len(set(p.values())), 2)
         self.assertFalse(set(p.values()) & TAKEN, "a port is already on the Ports list")
+        self.assertEqual(os.listdir(os.path.join(ROOT, "systemd", "user")), ["shinykitt-prod.service"])
 
-    def test_units_read_the_ports_file(self):
-        for env in ("prod", "staging"):
-            unit = read("systemd", "user", f"shinykitt-{env}.service")
-            self.assertIn("EnvironmentFile=/home/claude/projects/shinykitt/ports.env", unit)
-            self.assertIn(f"--dir deploy/{env} --port ${{{env.upper()}_LOCAL}}", unit)
-            self.assertNotIn("--host", unit)  # serve.py defaults to 127.0.0.1
+    def test_unit_reads_the_ports_file_and_keeps_marks_outside_the_repo(self):
+        unit = read("systemd", "user", "shinykitt-prod.service")
+        self.assertIn("EnvironmentFile=/home/claude/projects/shinykitt/ports.env", unit)
+        self.assertIn("--dir deploy/prod --port ${PROD_LOCAL} --data /home/claude/projects/shinykitt-data", unit)
+        self.assertNotIn("--host", unit)  # serve.py defaults to 127.0.0.1
+
+    def test_deploy_tests_the_new_copy_never_the_real_marks(self):
+        deploy = read("scripts", "deploy.sh")
+        self.assertIn('node tests/workflows.cjs "$NEW" prod', deploy)
+        self.assertNotIn("staging", deploy.split("set -e", 1)[1])
+        wf = read("tests", "workflows.cjs")
+        self.assertIn("mkdtempSync", wf)
+        self.assertNotIn("shinykitt-data", wf)
 
 
 class Version(unittest.TestCase):
@@ -141,23 +150,87 @@ class Server(unittest.TestCase):
         with open(os.path.join(cls.tmp, "site", "dex", "cries", "g1.mp3"), "wb") as f:
             f.write(b"ID3")
         s = socket.socket(); s.bind(("127.0.0.1", 0)); cls.port = s.getsockname()[1]; s.close()
-        cls.proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "serve.py"), "--dir", os.path.join(cls.tmp, "site"), "--port", str(cls.port)])
-        for _ in range(50):
-            try:
-                socket.create_connection(("127.0.0.1", cls.port), timeout=0.2).close(); break
-            except OSError:
-                time.sleep(0.1)
+        cls.data = os.path.join(cls.tmp, "marks")
+        cls.proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "serve.py"), "--dir", os.path.join(cls.tmp, "site"),
+                                     "--port", str(cls.port), "--data", cls.data])
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); cls.port2 = s.getsockname()[1]; s.close()
+        cls.proc2 = subprocess.Popen([sys.executable, os.path.join(ROOT, "serve.py"), "--dir", os.path.join(cls.tmp, "site"),
+                                      "--port", str(cls.port2)])  # no --data: marks stay on the phone
+        for port in (cls.port, cls.port2):
+            for _ in range(50):
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=0.2).close(); break
+                except OSError:
+                    time.sleep(0.1)
 
     @classmethod
     def tearDownClass(cls):
-        cls.proc.terminate(); cls.proc.wait()
+        for p in (cls.proc, cls.proc2):
+            p.terminate(); p.wait()
         shutil.rmtree(cls.tmp)
 
-    def get(self, path, method="GET"):
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+    def get(self, path, method="GET", port=None):
+        c = http.client.HTTPConnection("127.0.0.1", port or self.port, timeout=5)
         c.request(method, path)
-        r = c.getresponse(); r.read(); c.close()
+        r = c.getresponse(); r.body = r.read(); c.close()
         return r
+
+    def post(self, body, headers=None):
+        import json
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        h = {"Content-Type": "application/json", "X-Shinykitt": "1"} if headers is None else headers
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("POST", "/api/dex", data, h)
+        r = c.getresponse(); r.body = r.read(); c.close()
+        return r
+
+    def test_marks_api(self):
+        import json
+        rec = {"target": True, "line": "TEST Giratina", "updated": "2026-12-31T12:00:00.000Z"}
+        r = self.post({"lines": {"248": rec}})
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.getheader("Cache-Control"), "no-store")
+        self.assertTrue(json.loads(r.body)["lines"]["248"]["target"])
+        r = self.get("/api/dex")
+        self.assertEqual(r.status, 200)
+        self.assertEqual(r.getheader("Cache-Control"), "no-store")
+        self.assertIn("248", json.loads(r.body)["lines"])
+        r = self.get("/api/dex/summary.txt")
+        self.assertTrue(r.getheader("Content-Type").startswith("text/plain"))
+        self.assertIn("TEST Giratina", r.body.decode())
+        self.assertEqual(oct(os.stat(self.data).st_mode & 0o777), "0o700")
+        self.assertEqual(oct(os.stat(os.path.join(self.data, "dex.json")).st_mode & 0o777), "0o600")
+
+    def test_marks_api_refuses(self):
+        rec = {"248": {"target": True, "updated": "2026-12-31T12:00:00.000Z"}}
+        self.assertEqual(self.post({"lines": rec}, {"Content-Type": "application/json"}).status, 403)  # no app header
+        self.assertEqual(self.post({"lines": rec}, {"Content-Type": "text/plain", "X-Shinykitt": "1"}).status, 403)
+        self.assertEqual(self.post(b"not json").status, 400)
+        self.assertEqual(self.post({"lines": [1, 2]}).status, 400)
+        self.assertEqual(self.post(b"x" * 1_000_001).status, 413)
+        self.assertEqual(self.get("/api/other").status, 404)
+        # Without --data the API isn't there at all.
+        self.assertEqual(self.get("/api/dex", port=self.port2).status, 404)
+        self.assertEqual(self.get("/", port=self.port2).status, 200)
+
+    def test_sync_code_against_this_server(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+        data = tempfile.mkdtemp()
+        proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "serve.py"), "--dir", DOCS, "--port", str(port), "--data", data])
+        try:
+            for _ in range(50):
+                try:
+                    socket.create_connection(("127.0.0.1", port), timeout=0.2).close(); break
+                except OSError:
+                    time.sleep(0.1)
+            r = subprocess.run([node, os.path.join(ROOT, "tests", "dex_sync_test.mjs")], capture_output=True, text=True, timeout=120,
+                               env={**os.environ, "SK_BASE": f"http://127.0.0.1:{port}/"})
+            self.assertEqual(r.returncode, 0, r.stderr or r.stdout)
+        finally:
+            proc.terminate(); proc.wait(); shutil.rmtree(data)
 
     def test_pages_and_types(self):
         for path, ctype in [("/", "text/html"), ("/app.js", "text/javascript"), ("/sw.js", "text/javascript"),
@@ -170,11 +243,14 @@ class Server(unittest.TestCase):
             self.assertTrue(r.getheader("Content-Type").startswith(ctype), (path, r.getheader("Content-Type")))
             self.assertEqual(r.getheader("Cache-Control"), "no-cache")
             self.assertEqual(r.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(self.get("/dex-sync.js").status, 200)
 
     def test_nothing_else(self):
         for path in ("/.secret", "/../serve.py", "/engine/", "/fonts", "/nope.html", "/engine/pf.wasm.map"):
             self.assertEqual(self.get(path).status, 404, path)
-        self.assertEqual(self.get("/", "POST").status, 405)
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        c.request("POST", "/", b"{}", {"Content-Type": "application/json", "X-Shinykitt": "1"})
+        self.assertEqual(c.getresponse().status, 405); c.close()
 
     def test_head(self):
         self.assertEqual(self.get("/", "HEAD").status, 200)

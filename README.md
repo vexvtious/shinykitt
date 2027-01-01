@@ -2,7 +2,7 @@
 
 An offline-capable RNG search and timer for retail shiny hunting in **Gen 3** (Emerald, Ruby, Sapphire) and **Gen 4** (Diamond, Pearl, Platinum, HeartGold, SoulSilver).
 
-**Use it:** on blackbird over the WireGuard tunnel at https://10.66.66.1:8458 (staging https://10.66.66.1:8459). The old copy at https://vexvtious.github.io/shinykitt/ stays up until Thomas retires it. Open it once while online with the tunnel on, then *Share → Add to Home Screen*. After that it works in airplane mode and away from home with the tunnel off.
+**Use it:** on blackbird over the WireGuard tunnel at https://10.66.66.1:8458. The old copy at https://vexvtious.github.io/shinykitt/ stays up until Thomas retires it. Open it once while online with the tunnel on, then *Share → Add to Home Screen*. After that it works in airplane mode and away from home with the tunnel off.
 
 Profiles and attempts are saved per address, so a new address starts empty: on the old copy use **Copy import link** (or **Copy full backup** once it has one), then paste it into **Import** on Setup in the new one.
 
@@ -22,7 +22,7 @@ Everything runs on your phone. Profiles and attempts are saved on the device onl
 
 The first tab is the shiny tracker that used to be the Bank Run Shinydex page: every Pokémon from Gens 1 to 7,
 one shiny per evolution line, where each one is in your ten games and the best shiny route there. Your target
-lines and catches are saved on the phone (and in the full backup link). **Hunt it** on an entry opens Search on
+lines and catches are saved on the phone (and in the full backup link), and on blackbird too whenever the tunnel is on (0.14.0). **Hunt it** on an entry opens Search on
 that Pokémon; **Got it** on the Timer marks the line caught.
 
 The big sprite sheets and cries (about 18 MB) are not in this repo. On blackbird, `scripts/get-assets.sh` downloads
@@ -35,16 +35,16 @@ the Dex still works, with icons only.
 | Copy | Tunnel (Caddy) | Local |
 |---|---|---|
 | Prod | https://10.66.66.1:8458 | 127.0.0.1:8806 |
-| Staging | https://10.66.66.1:8459 | 127.0.0.1:8807 |
 
-Personal use only: blackbird over the WireGuard tunnel, never public. Ports live in `ports.env` and the version in `VERSION` (one place each). Keeps no data on blackbird, so no nightly backup.
+Personal use only: blackbird over the WireGuard tunnel, never public. Ports live in `ports.env` and the version in `VERSION` (one place each). Keeps the Dex marks on blackbird in /home/claude/projects/shinykitt-data/dex.json (0.14.0), backed up nightly to /mnt/storage/backups/claude/shinykitt by `scripts/nightly-backup.sh` (crontab of claude: `55 23 * * * /home/claude/projects/shinykitt/scripts/nightly-backup.sh >> /home/claude/projects/shinykitt-data/backup.log 2>&1`). Read them with `curl -s http://127.0.0.1:8806/api/dex/summary.txt`.
 
 - `serve.py`: static server for one copy, 127.0.0.1 only, GET and HEAD, no listings, no dotfiles, WebAssembly as application/wasm.
-- `scripts/deploy.sh staging|prod`: unit tests, copy `docs/` to `deploy/<copy>`, write the version and build into it, run the workflow tests (`tests/WORKFLOWS.md`). Prod only after Thomas says "ship it"; a failed prod run puts the last good copy back.
-- `systemd/user/shinykitt-prod.service`, `shinykitt-staging.service`: the claude user's own services.
-- Caddy sites are in blackbird-scripts (`caddy/Caddyfile` for staging, `caddy/prod.caddy` for prod).
+- `scripts/deploy.sh`: unit tests, build the new copy, run the workflow tests (`tests/WORKFLOWS.md`) on it with throwaway servers and test marks, then swap it in, restart the service if the server code or unit changed, and check it answers (or put the last copy back). Only after Thomas says "ship it".
+- `scripts/dex-import.py`: brings `#dex=` lines into the marks on blackbird, filling in catches (used once for the old Shinydex catches).
+- `systemd/user/shinykitt-prod.service`: the claude user's own service (one copy since 0.14.0; staging retired).
+- The Caddy site is in blackbird-scripts (`caddy/prod.caddy`).
 
-Setup, as claude in ~/projects/shinykitt: `mkdir -p ~/.config/systemd/user && cp systemd/user/shinykitt-*.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now shinykitt-staging`, then `PW_NODE_PATH=<playwright folder> scripts/deploy.sh staging`. After "ship it": `systemctl --user enable --now shinykitt-prod`, `scripts/deploy.sh prod`.
+Setup, as claude in ~/projects/shinykitt: `systemctl --user enable shinykitt-prod`, then after "ship it" `PW_NODE_PATH=<playwright folder> scripts/deploy.sh` (it puts the unit in ~/.config/systemd/user itself).
 
 Retiring: the Core's teardown checklist (stop and remove both services, take both sites out of Caddy, free the ports, archive the repo, mark it retired on the map).
 

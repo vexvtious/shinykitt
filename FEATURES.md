@@ -13,4 +13,5 @@
 - **Profiles**: game, TID/SID, console, dead battery, starting seed, Battle Record, paintings, notes; import links.
 - **Full backup and Import box** (0.12.0): everything on the phone in one link, restored by pasting. Carries the Dex lines too (0.13.0), and takes Shinydex `#dex=` links.
 - **Offline**: after one online visit it works with no connection, on blackbird's tunnel address or on the old GitHub Pages copy.
-- **Version at the very bottom** (0.12.0), with STAGING on the staging copy.
+- **Version at the very bottom** (0.12.0).
+- **Dex marks on blackbird** (0.14.0): the phone saves first and syncs line by line with blackbird whenever the tunnel is on; other phones see the same Dex, old catches fill in on a phone's first sync, nightly backup, read-only summary for Claude.

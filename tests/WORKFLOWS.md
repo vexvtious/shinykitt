@@ -1,11 +1,12 @@
 # Shinykitt: what Thomas does with it, and the tests built from it
 
-Each workflow below is a test in `tests/workflows.cjs`, run in WebKit at iPhone size against the copy
-being deployed (`scripts/deploy.sh staging|prod`). Every test starts in a fresh browser with its own
-test profile ("TEST Emerald", TID 12345 / SID 54321), never Thomas's own data, which lives only on his phone.
+Each workflow below is a test in `tests/workflows.cjs`, run in WebKit at iPhone size against the new copy
+before it goes live (`scripts/deploy.sh`). Every test starts in a fresh browser with its own test profile
+("TEST Emerald", TID 12345 / SID 54321) and its own throwaway server with an empty marks folder, never
+Thomas's own data (his phone, and his marks in /home/claude/projects/shinykitt-data).
 
 1. **Open the app.** It opens on Setup when there's no profile, the engine loads, and the very bottom
-   shows `SHINYKITT <version>`, with `· STAGING` on staging only.
+   shows `SHINYKITT <version>`.
 2. **Make a profile.** Add the test profile on Setup; the chip at the top shows it, and it's still
    there after reopening the app (saved on the device).
 3. **Search.** With the test profile, Search runs PokéFinder's engine and says how many matches it found
@@ -38,3 +39,10 @@ test profile ("TEST Emerald", TID 12345 / SID 54321), never Thomas's own data, w
 17. **Backup carries the Dex.** A full backup pasted on another phone brings the Dex lines with it.
 18. **Dex sprites draw**: an entry (#1, #248, #493, #649, #807) shows its big normal and shiny sprites, with no "not saved yet" note, and the icon sheet loads. Fails if the sprites aren't on the copy.
 19. **Fits the screen**: on iPhone SE and iPhone 13, every screen (Dex list, filters open, an entry's three tabs, games, Search, Timer, Log, Setup with everything open) stays inside the phone: no sideways or downward page scroll, tabs and version line visible, nothing sticking out of the green screen, and nothing drawing over its frame when scrolled halfway.
+20. **Marks reach blackbird**: TARGET LINE and MARK CAUGHT on Giratina reach blackbird, Setup says "saved on blackbird too", and the read-only summary for Claude shows the catch.
+21. **Another phone**: a second phone opens the Dex and sees the first phone's lines (1/3); it clears Spinda, and the first phone loses Spinda too (1/2).
+22. **Offline marks**: with no connection two marks save, survive reopening, show "2 changes saved on this phone, waiting for blackbird", and reach blackbird once the connection is back.
+23. **Slow blackbird**: with blackbird answering 3 s late, a mark made while a sync is on its way isn't undone by the older answer, and both marks end up on blackbird.
+24. **Overlapping syncs**: two open copies and another phone change three different lines at the same moment; blackbird and the phone end with all six lines.
+25. **First sync with old catches**: blackbird has two old catches (Mew, Giratina); a phone from 0.13.1 with Giratina targeted (with a note) and Spinda targeted syncs for the first time. Giratina ends caught and targeted with the phone's note, Spinda stays targeted, Mew comes in: 2/3 on the phone and on blackbird.
+26. **Blackbird refuses**: when blackbird errors, the mark still saves on the phone with no "Couldn't save", Setup says it's waiting, and it goes up once blackbird answers.
