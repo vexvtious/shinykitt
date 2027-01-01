@@ -50,6 +50,8 @@ class Ports(unittest.TestCase):
         deploy = read("scripts", "deploy.sh")
         self.assertIn('node tests/workflows.cjs "$NEW" prod', deploy)
         self.assertNotIn("staging", deploy.split("set -e", 1)[1])
+        # check mode stops before anything live changes
+        self.assertLess(deploy.index('if [ "$MODE" = check ]'), deploy.index('mkdir -p "$DATA"'))
         wf = read("tests", "workflows.cjs")
         self.assertIn("mkdtempSync", wf)
         self.assertNotIn("shinykitt-data", wf)

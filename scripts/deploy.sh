@@ -1,11 +1,14 @@
 #!/bin/sh
 # Put a new Shinykitt live on blackbird. One copy only (Thomas, Dec 31 2026: internal apps keep one environment).
-#   PW_NODE_PATH=<folder holding playwright> scripts/deploy.sh      (only after Thomas says "ship it")
+#   PW_NODE_PATH=<folder holding playwright> scripts/deploy.sh check   (build and test only; the live copy is untouched)
+#   PW_NODE_PATH=<folder holding playwright> scripts/deploy.sh         (only after Thomas says "ship it")
 # 1. Unit tests.  2. Build the new copy.  3. Workflow tests against the NEW copy, each on a throwaway server with
 #    its own empty marks folder (test data only, never Thomas's marks).  4. Swap it in, put the unit in place and
 #    restart the service when the server code or unit changed, and check the live copy answers.
 #    If that last check fails, the previous copy goes back.
 set -e
+MODE="${1:-ship}"
+case "$MODE" in ship|check) ;; *) echo "usage: scripts/deploy.sh [check]"; exit 2;; esac
 ROOT=/home/claude/projects/shinykitt
 DATA=/home/claude/projects/shinykitt-data
 cd "$ROOT"
@@ -30,6 +33,7 @@ grep -q "'$BUILD'" "$NEW/sw.js" || { echo "Couldn't stamp the build into sw.js";
 if ! NODE_PATH="${PW_NODE_PATH:?set PW_NODE_PATH to the folder holding playwright}" node tests/workflows.cjs "$NEW" prod; then
   rm -rf "$NEW"; echo "Workflow tests failed; nothing changed on the live copy"; exit 1
 fi
+if [ "$MODE" = check ]; then rm -rf "$NEW"; echo "Shinykitt $VERSION passed every test; the live copy is untouched (ship with scripts/deploy.sh)"; exit 0; fi
 # The marks folder (Thomas's Dex marks). Never touched by tests.
 mkdir -p "$DATA"; chmod 700 "$DATA"
 RESTART=""
