@@ -42,7 +42,7 @@ mkdir -p "$(dirname "$UNIT")"
 if ! cmp -s systemd/user/shinykitt-prod.service "$UNIT"; then
   cp systemd/user/shinykitt-prod.service "$UNIT"; systemctl --user daemon-reload; RESTART=1
 fi
-CODE=$(cat serve.py dexsync.py | sha256sum | cut -c1-64)
+CODE=$(cat serve.py dexsync.py huntsync.py | sha256sum | cut -c1-64)
 [ "$(cat deploy/.server-code 2>/dev/null)" = "$CODE" ] || RESTART=1
 # Swap in the new copy and keep the last one beside it.
 rm -rf "$PREV"
@@ -56,7 +56,8 @@ for _ in range(20):
     try:
         v = urllib.request.urlopen(f"http://127.0.0.1:{port}/version.js", timeout=3).read().decode()
         d = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/dex", timeout=3).read())
-        assert f"'{version}'" in v and isinstance(d["lines"], dict)
+        h = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/hunts", timeout=3).read())
+        assert f"'{version}'" in v and isinstance(d["lines"], dict) and isinstance(h["hunts"], dict)
         sys.exit(0)
     except Exception:
         time.sleep(0.5)
@@ -66,6 +67,6 @@ then
   echo "Shinykitt $VERSION live at $(date '+%Y-%m-%d %H:%M') (build $BUILD)"
 else
   if [ -d "$PREV" ]; then rm -rf "$DEST"; mv "$PREV" "$DEST"; fi
-  echo "The live copy didn't answer with $VERSION and the Dex marks; previous copy restored (check serve.py: git log, then systemctl --user restart shinykitt-prod)"
+  echo "The live copy didn't answer with $VERSION, the Dex marks and the hunts; previous copy restored (check serve.py: git log, then systemctl --user restart shinykitt-prod)"
   exit 1
 fi

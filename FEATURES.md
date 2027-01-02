@@ -1,5 +1,6 @@
 # Shinykitt features
 
+- **HUNT** (0.15.0): a whole Emerald static hunt in one place, in place of Ten Lines, Eon Timer and the PokeTargets sheet. PROGRESS lists your targets with their step and whether a Japanese Emerald catch passes into Bank; TOOLS runs the seven steps (target and painting seed search, painting timer, Sweet Scent seed check, Battle Record, finding your place, getting close, the last manip) with timers, calibration and "what did I hit" from nature, level and stats. Japanese nature names, Static 1 and 4, computer layout with Space to start. Saved per hunt, in the backup and on blackbird.
 - **Dex** (0.13.0): the shiny tracker. 807 Pokémon, one shiny per evolution line, locations and best shiny route in your ten games, Bank countdown, target and caught marks, notes, GAMES reference, Channel Jirachi spreads, sprites and cries.
 - **Hunt it** (0.13.0): from a Dex entry straight to Search on that Pokémon. **Got it** on the Timer marks the line caught.
 - **Search** (Gen 3 and Gen 4): shiny or filtered frames for static encounters, gifts, starters, legends and roamers, and Gen 3 wild (grass, caves, surfing, fishing with Feebas tiles, Rock Smash) with Synchronize or Cute Charm leads.

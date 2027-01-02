@@ -7,11 +7,16 @@ With --data, the Dex marks live there too (dexsync.py):
     GET  /api/dex              every line on blackbird, as JSON
     POST /api/dex              {"lines": {...}, "first": bool} from the phone; answers with every line after the merge
     GET  /api/dex/summary.txt  the Dex part of Copy for Claude, for the main chat (read-only)
+and the Emerald hunts from the HUNT tab (huntsync.py, 0.15.0), in hunts.json beside the marks:
+    GET  /api/hunts            every hunt on blackbird
+    POST /api/hunts            {"hunts": {...}} from the phone; answers with every hunt after the merge
+    GET  /api/hunts/summary.txt  one line per hunt, for the main chat (read-only)
     python3 serve.py --dir deploy/prod --port 8806 --data /home/claude/projects/shinykitt-data
 """
 import argparse, functools, http.server, json, os
 
 import dexsync
+import huntsync
 
 MAX_BODY = 1_000_000
 
@@ -27,8 +32,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     sys_version = ""
     extensions_map = dict(TYPES)
 
-    def __init__(self, *args, store=None, **kw):
+    def __init__(self, *args, store=None, hunts=None, **kw):
         self.store = store
+        self.hunts = hunts
         super().__init__(*args, **kw)
 
     def _api_path(self):
@@ -51,6 +57,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def _api_get(self, path):
         if self.store is None:
             return self.send_error(404)
+        if path in ("/api/hunts", "/api/hunts/summary.txt"):
+            try:
+                h = self.hunts.read()
+            except (OSError, ValueError):
+                return self._json(500, {"error": "hunts file unreadable"})
+            if path == "/api/hunts":
+                return self._json(200, h)
+            return self._send(200, huntsync.summary(h), "text/plain; charset=utf-8")
         try:
             d = self.store.read()
         except (OSError, ValueError):
@@ -99,7 +113,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_POST(self):
-        if self._api_path() != "/api/dex" or self.store is None:
+        path = self._api_path()
+        if path not in ("/api/dex", "/api/hunts") or self.store is None:
             return self.send_error(405)
         # Only the app itself: a page elsewhere can't send this header without the browser asking first,
         # and this server never says yes to that.
@@ -112,6 +127,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             n = -1
         if n <= 0 or n > MAX_BODY:
             return self._json(413 if n > MAX_BODY else 400, {"error": "bad size"})
+        if path == "/api/hunts":
+            try:
+                body = json.loads(self.rfile.read(n).decode("utf-8"))
+                hunts = body["hunts"]
+                if not isinstance(hunts, dict):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+                return self._json(400, {"error": "not hunts"})
+            try:
+                return self._json(200, self.hunts.merge(hunts))
+            except (OSError, ValueError):
+                return self._json(500, {"error": "couldn't save on blackbird"})
         try:
             body = json.loads(self.rfile.read(n).decode("utf-8"))
             lines = body["lines"]
@@ -135,10 +162,11 @@ def main():
     ap.add_argument("--dir", required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--data", help="folder for the Dex marks (dex.json); without it the app keeps marks on the phone only")
+    ap.add_argument("--data", help="folder for the Dex marks (dex.json) and hunts (hunts.json); without it the app keeps them on the phone only")
     a = ap.parse_args()
     store = dexsync.Store(a.data) if a.data else None
-    handler = functools.partial(Handler, directory=os.path.abspath(a.dir), store=store)
+    hunts = huntsync.Store(a.data) if a.data else None
+    handler = functools.partial(Handler, directory=os.path.abspath(a.dir), store=store, hunts=hunts)
     http.server.ThreadingHTTPServer((a.host, a.port), handler).serve_forever()
 
 

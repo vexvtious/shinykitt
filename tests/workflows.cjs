@@ -38,6 +38,7 @@ async function startServer() {
     url,
     lines: async () => (await (await fetch(url + 'api/dex')).json()).lines,
     post: async (lines, first = false) => (await fetch(url + 'api/dex', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shinykitt': '1' }, body: JSON.stringify({ lines, first }) })).json(),
+    hunts: async () => (await (await fetch(url + 'api/hunts')).json()).hunts,
     stop: () => { proc.kill(); fs.rmSync(data, { recursive: true, force: true }); },
   };
 }
@@ -46,7 +47,8 @@ async function run(name, fn, opts = {}) {
   const srv = SITE ? await startServer() : null;
   if (srv) base = srv.url;
   const browser = await webkit.launch();
-  const ctx = await browser.newContext({ ...devices['iPhone 13'], ...(opts.noWorker ? { serviceWorkers: 'block' } : {}) });
+  // HUNT is used on a computer (Thomas, Jan 1 2027), so its workflows run in a desktop-sized window.
+  const ctx = await browser.newContext({ ...(opts.desktop ? { viewport: { width: 1280, height: 800 } } : devices['iPhone 13']), ...(opts.noWorker ? { serviceWorkers: 'block' } : {}) });
   await ctx.addInitScript(CAPTURE);
   const page = await ctx.newPage();
   try {
@@ -210,6 +212,10 @@ async function copied(page, button) {
   const dexReady = (page) => page.waitForFunction(() => window.SKDEX && window.SKDEX.ready(), null, { timeout: 30000 });
   const openDex = async (page) => { await page.click('.tabs [data-go="dex"]'); await dexReady(page); await page.waitForSelector('#dx-grid, #e-back'); if (await page.$('#e-back')) await page.click('#e-back'); await page.waitForSelector('#dx-grid'); };
   const openEntry = async (page, id) => { await page.evaluate((i) => window.SKDEX.open(i), id); await page.waitForSelector('#e-title'); };
+  // A TEST hunt: the Lugia spread on seed 2A91 (not shiny for the TEST IDs), as the HUNT tab saves it.
+  const HUNT_TEST = { id: 'test-lugia', name: 'TEST Lugia', species: 249, level: 70, method: 1, nature: 5, ivs: [27, 30, 31, 31, 26, 31], pid: 'CF4A0B26', state: '241120F8',
+    shiny: false, tid: 12345, sid: 54321, seed: 0x2A91, advance: 72393, step: 'painting', console: 'ndsslot2', pre: 5000, seedCal: 0, checkAdv: 2500, posWait: 800,
+    ssDelay: 260, margin: 2000, position: null, record: null, wait: null, seedHit: false, done: false, note: '', log: [], updated: '2027-01-01T12:00:00.000Z' };
   async function addProfile(page, p) {
     await page.click('.tabs [data-go="setup"]');
     await page.fill('#p-name', p.name);
@@ -604,6 +610,263 @@ async function copied(page, button) {
     await synced(page);
     check((await srv.lines())['248']?.target, 'not on blackbird after it answered');
   }, { needsServer: true, noWorker: true });
+
+
+  // ---------------------------------------------------------------- HUNT: Emerald in one place (0.15.0)
+  const huntReady = (page) => page.waitForFunction(() => window.SKHUNT && document.querySelector('#h-view'), null, { timeout: 20000 });
+  const openHunt = async (page, v = 'tools') => { await page.click('.tabs [data-go="hunt"]'); await huntReady(page); await page.click(`#h-view [data-v="${v}"]`); if (v === 'tools') await page.waitForSelector('#h-title'); };
+  const seedHunt = (page, h = HUNT_TEST) => page.evaluate((x) => { localStorage.setItem('sk.em.hunts', JSON.stringify({ [x.id]: x })); localStorage.setItem('sk.em.active', JSON.stringify(x.id)); }, h);
+  const hunts = (page) => stored(page, 'em.hunts');
+  const fillRow = (page, prefix, vals) => page.evaluate(([p, v]) => v.forEach((x, i) => { document.querySelector('#' + p + i).value = x; }), [prefix, vals]);
+  // Stats for a spread, worked out in the page with the app's own maths (the same a Pokémon's summary screen shows).
+  const statsFor = (page, base, ivs, level, nature) => page.evaluate(async ([b, iv, lv, n]) => {
+    const R = await import('./em-rng.js');
+    return R.STATS.map((s, i) => R.statFor(b, s, iv[i], lv, n));
+  }, [base, ivs, level, nature]);
+  const LUGIA = { HP: 106, Atk: 90, Def: 130, SpA: 90, SpD: 154, Spe: 110 };
+  const huntsSynced = (page, ms = 20000) => page.waitForFunction(() => {
+    const s = JSON.parse(localStorage.getItem('sk.em.sync') || '{}'), o = JSON.parse(localStorage.getItem('sk.em.out') || '{}');
+    return s.joined && !Object.keys(o).length;
+  }, null, { timeout: ms }).catch(() => { throw new Error('the hunts did not finish syncing with blackbird'); });
+
+  await run('27 HUNT: search a spread, pick its painting seed, and the hunt is saved with its painting timer', async (page) => {
+    await open(page);
+    await addProfile(page, TEST);
+    await openHunt(page);
+    check(/STEP 1 OF 7/.test(await page.textContent('#h-title')), 'a new hunt starts at step 1');
+    check(await page.inputValue('#h-tid') === '12345', 'TID not filled in from the Emerald profile');
+    await page.selectOption('#h-sp', '249');
+    await page.selectOption('#h-nat', '5');
+    await page.uncheck('#h-shiny');
+    await fillRow(page, 'h-min', [27, 30, 31, 31, 26, 31]);
+    await fillRow(page, 'h-max', [27, 30, 31, 31, 26, 31]);
+    await page.click('#h-go');
+    await page.waitForSelector('#h-results li[data-i]', { timeout: 60000 });
+    const row = await page.textContent('#h-results li[data-i="0"]');
+    check(/Bold 27\/30\/31\/31\/26\/31/.test(row) && /seed 2A91 → 72,393/.test(row), 'first result: ' + row);
+    await page.click('#h-results li[data-i="0"]');
+    await page.click('#h-results .seeds li[data-j="0"]');
+    await page.waitForFunction(() => /STEP 2 OF 7/.test(document.querySelector('#h-title').textContent));
+    check(/PRE 5\.000s \+ PAINTING 182\.665s \+ SWEET SCENT 41\.907s/.test(await page.textContent('#h-phase')), 'painting timer: ' + await page.textContent('#h-phase'));
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    const h = Object.values(await hunts(page))[0];
+    check(h && h.seed === 0x2A91 && h.advance === 72393 && h.step === 'painting' && h.pid === 'CF4A0B26', 'saved hunt: ' + JSON.stringify(h));
+    check(/Seed 2A91 · advance 72,393/.test(await page.textContent('#h-head')), 'header: ' + await page.textContent('#h-head'));
+  }, { desktop: true });
+
+  await run('28 HUNT timer: pre-timer, painting and Sweet Scent phases run and stop', async (page) => {
+    await open(page);
+    await seedHunt(page, { ...HUNT_TEST, pre: 1500 });
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    await page.click('#h-start');
+    await page.waitForFunction(() => /^PRE · 1 OF 3/.test(document.querySelector('#h-phase').textContent));
+    await page.waitForFunction(() => /^PAINTING · 2 OF 3/.test(document.querySelector('#h-phase').textContent), null, { timeout: 5000 });
+    check((await page.textContent('#h-start')).trim() === 'STOP', 'button should say STOP while running');
+    await page.click('#h-start');
+    check(/STOPPED/.test(await page.textContent('#h-phase')), 'phase after stop: ' + await page.textContent('#h-phase'));
+  }, { desktop: true });
+
+  await run('29 HUNT check: a Sweet Scent result from the wrong seed fixes the painting calibration, the right one moves on', async (page) => {
+    await open(page);
+    await seedHunt(page);
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    await page.click('#h-steps [data-step="check"]');
+    // A Golbat from seed 2A8F (2 early), then one from 2A91, worked out with the app's maths.
+    const find = (seed) => page.evaluate(async (sd) => {
+      const R = await import('./em-rng.js'), D = await import('./em-data.js');
+      const area = { slots: D.VR1F.map(([s, l]) => ({ species: s, level: l, gender: D.GENDER[s] })) };
+      let f = R.jump(sd, 2400);
+      for (let a = 2400; a < 3000; a++, f = R.next(f)) { const r = R.wildAt(f, area, 1); if (r.species === 42 && r.level === 40) return r; }
+      return null;
+    }, seed);
+    const GOLBAT = { HP: 75, Atk: 80, Def: 70, SpA: 65, SpD: 75, Spe: 90 };
+    const enter = async (r) => {
+      await page.selectOption('#w-sp', '42'); await page.selectOption('#w-nat', String(r.nature)); await page.fill('#w-lv', '40');
+      await fillRow(page, 'w-st', await statsFor(page, GOLBAT, r.ivs, 40, r.nature));
+      await page.click('#w-go');
+    };
+    await enter(await find(0x2A8F));
+    const li = page.locator('#w-results li[data-i]', { hasText: 'Seed 2A8F' }).first();
+    await li.click();
+    await page.waitForFunction(() => /STEP 2 OF 7/.test(document.querySelector('#h-title').textContent));
+    let h = (await hunts(page))['test-lugia'];
+    check(h.seedCal === 34 && /hit 2A8F/.test(h.log[0].note), 'after a 2-early seed: ' + JSON.stringify({ cal: h.seedCal, log: h.log[0] }));
+    check(await page.inputValue('#h-cal') === '34', 'the painting calibration field shows ' + await page.inputValue('#h-cal'));
+    await page.click('#h-next');
+    await enter(await find(0x2A91));
+    await page.locator('#w-results li[data-i]', { hasText: 'TARGET' }).first().click();
+    await page.waitForFunction(() => /STEP 4 OF 7/.test(document.querySelector('#h-title').textContent));
+    h = (await hunts(page))['test-lugia'];
+    check(h.seedHit && h.seedCal === 34, 'after the right seed: ' + JSON.stringify(h));
+  }, { desktop: true });
+
+  await run('30 HUNT catch: a miss fixes the wait (73,045 with 3,000 → 2,348), the target marks it caught, Dex too', async (page) => {
+    await open(page);
+    await seedHunt(page, { ...HUNT_TEST, step: 'finish', seedHit: true, wait: 3000, record: 69393 });
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    await dexReady(page);
+    check(await page.inputValue('#h-wait') === '3000', 'wait field: ' + await page.inputValue('#h-wait'));
+    check(/PRE 5\.000s \+ TARGET 50\.289s/.test(await page.textContent('#h-phase')), 'catch timer: ' + await page.textContent('#h-phase'));
+    await page.selectOption('#c-nat', '7'); await page.fill('#c-lv', '70');
+    await fillRow(page, 'c-st', [236, 147, 223, 145, 225, 158]); // Thomas's first Lugia from the Battle Record: 73,045
+    await page.click('#c-go');
+    const first = await page.textContent('#c-results li[data-i="0"]');
+    check(/Advance 73,045/.test(first) && /\+652/.test(first), 'found: ' + first);
+    await page.click('#c-results li[data-i="0"]');
+    await page.waitForFunction(() => document.querySelector('#h-wait')?.value === '2348');
+    let h = (await hunts(page))['test-lugia'];
+    check(h.wait === 2348 && h.record === 70045 && !h.done, 'after the miss: ' + JSON.stringify({ wait: h.wait, record: h.record }));
+    await page.selectOption('#c-nat', '5'); await page.fill('#c-lv', '70');
+    await fillRow(page, 'c-st', await statsFor(page, LUGIA, [27, 30, 31, 31, 26, 31], 70, 5));
+    await page.click('#c-go');
+    await page.locator('#c-results li[data-i]', { hasText: '★ TARGET' }).first().click();
+    await until(async () => (await hunts(page))['test-lugia'].done, 'the hunt marked caught');
+    const lines = await stored(page, 'dex.lines');
+    const lugia = Object.values(lines || {}).find((l) => l.caughtAs === 249);
+    check(lugia && lugia.caught && lugia.game === 'em', 'Dex line: ' + JSON.stringify(lines));
+    check(/CAUGHT/.test(await page.textContent('#h-head')), 'header: ' + await page.textContent('#h-head'));
+  }, { desktop: true });
+
+  await run('31 HUNT import: a #hunts= link in the Import box adds the hunts; twice adds nothing twice', async (page) => {
+    await open(page);
+    const link = '#hunts=' + b64e({ app: 'shinykitt-hunts', v: 1, hunts: { 'test-lugia': HUNT_TEST, 'test-hooh': { ...HUNT_TEST, id: 'test-hooh', name: 'TEST Ho-Oh', species: 250, advance: 259683, nature: 11, ivs: [26, 23, 28, 25, 27, 26], pid: '04CBC0A2', step: 'approach', position: 70045 } } });
+    await pasteImport(page, link);
+    let h = await hunts(page);
+    check(h && h['test-lugia'] && h['test-hooh']?.position === 70045, 'after import: ' + JSON.stringify(Object.keys(h || {})));
+    await pasteImport(page, link);
+    check(Object.keys(await hunts(page)).length === 2, 'second import changed things');
+    await openHunt(page);
+    const names = await page.$$eval('#h-pick option', (os) => os.map((o) => o.textContent));
+    check(names.some((n) => /TEST Ho-Oh · 2A91 \/ 259,683/.test(n)), 'picker: ' + names.join(' | '));
+  }, { desktop: true });
+
+  await run('32 HUNT on blackbird: a hunt reaches blackbird and another phone; a delete reaches both', async (page, ctx, srv, browser) => {
+    await open(page);
+    await seedHunt(page);
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    await huntsSynced(page);
+    check((await srv.hunts())['test-lugia']?.advance === 72393, 'not on blackbird');
+    const txt = await (await fetch(srv.url + 'api/hunts/summary.txt')).text();
+    check(/TEST Lugia: Bold 27\/30\/31\/31\/26\/31 seed 2A91 advance 72,393, at painting/.test(txt), 'summary: ' + txt);
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const b = await ctx2.newPage();
+    await open(b);
+    await openHunt(b);
+    await huntsSynced(b);
+    await until(async () => (await b.$$eval('#h-pick option', (os) => os.map((o) => o.textContent))).some((n) => /TEST Lugia/.test(n)), 'phone B lists the hunt');
+    await b.selectOption('#h-pick', 'test-lugia');
+    b.on('dialog', (d) => d.accept());
+    await b.evaluate(() => { document.querySelector('#h-body').closest('section').querySelectorAll('details').forEach((d) => { d.open = true; }); });
+    await b.click('#h-del');
+    await huntsSynced(b);
+    check((await srv.hunts())['test-lugia']?.gone === true, 'the delete did not reach blackbird');
+    await page.reload({ waitUntil: 'load' });
+    await until(async () => !(await hunts(page))['test-lugia'], 'phone A still has the hunt');
+  }, { needsServer: true, desktop: true });
+
+  await run('33 HUNT offline: a change saves on the phone, survives reopening, and goes up when the tunnel is back', async (page, ctx, srv) => {
+    await open(page);
+    await seedHunt(page);
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 10000 });
+    await openHunt(page);
+    await huntsSynced(page);
+    await ctx.setOffline(true);
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    await page.fill('#h-cal', '-17'); await page.press('#h-cal', 'Tab');
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    check(await page.inputValue('#h-cal') === '-17', 'offline change lost: ' + await page.inputValue('#h-cal'));
+    check(/1 change saved on this phone, waiting for blackbird/.test(await page.textContent('#h-sync')), 'says: ' + await page.textContent('#h-sync'));
+    check((await srv.hunts())['test-lugia'].seedCal === 0, 'reached blackbird while offline?');
+    await ctx.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await huntsSynced(page);
+    check((await srv.hunts())['test-lugia'].seedCal === -17, 'not on blackbird after the tunnel came back');
+  }, { needsServer: true, desktop: true });
+
+  await run('34 HUNT slow and overlapping: a change made during a slow sync is kept; two copies changing two hunts keep both', async (page, ctx, srv) => {
+    await page.route('**/api/hunts', async (route) => { await sleep(3000); await route.continue(); });
+    await open(page);
+    await page.evaluate((x) => { localStorage.setItem('sk.em.hunts', JSON.stringify({ [x.a.id]: x.a, [x.b.id]: x.b })); localStorage.setItem('sk.em.active', JSON.stringify(x.a.id)); },
+      { a: HUNT_TEST, b: { ...HUNT_TEST, id: 'test-two', name: 'TEST Two' } });
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    await sleep(600);                                   // the first sync is out now, held up for 3 s
+    await page.fill('#h-cal', '50'); await page.press('#h-cal', 'Tab');
+    await sleep(300);
+    check((await hunts(page))['test-lugia'].seedCal === 50, 'the change did not save');
+    const p2 = await ctx.newPage();
+    await open(p2);
+    await p2.evaluate(() => localStorage.setItem('sk.em.active', JSON.stringify('test-two')));
+    await openHunt(p2);
+    await Promise.all([
+      (async () => { await page.fill('#h-pre', '4000'); await page.press('#h-pre', 'Tab'); })(),
+      (async () => { await p2.fill('#h-pre', '3000'); await p2.press('#h-pre', 'Tab'); })(),
+    ]);
+    await until(async () => { const h = await hunts(page); return h['test-lugia'].pre === 4000 && h['test-lugia'].seedCal === 50 && h['test-two'].pre === 3000; }, 'both copies\' changes on the phone');
+    await huntsSynced(page, 40000);
+    await until(async () => { const s = await srv.hunts(); return s['test-lugia']?.seedCal === 50 && s['test-lugia'].pre === 4000 && s['test-two']?.pre === 3000; }, 'all three changes on blackbird', 40000);
+  }, { needsServer: true, noWorker: true, desktop: true });
+
+  await run('35 HUNT backup: a full backup carries the hunts and the Emerald profile to another computer', async (page, ctx, srv, browser) => {
+    await open(page);
+    await addProfile(page, TEST);
+    await seedHunt(page);
+    await page.click('.tabs [data-go="setup"]');
+    await page.evaluate(() => { document.querySelector('#p-backup').closest('details').open = true; });
+    await page.click('#p-backup');
+    const link = await page.evaluate(() => window.__copied);
+    check(/#backup=/.test(link || ''), 'no backup link');
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctx2.addInitScript(CAPTURE);
+    const b = await ctx2.newPage();
+    await open(b);
+    await pasteImport(b, link);
+    check((await hunts(b))?.['test-lugia']?.advance === 72393, 'hunt not restored');
+    check((await stored(b, 'profiles'))?.[0]?.tid === 12345, 'profile not restored');
+  }, { desktop: true });
+
+  await run('36 HUNT progress: every target with its step and Bank check, Japanese natures, opens its tools; computer layout', async (page) => {
+    await open(page);
+    await page.evaluate((x) => localStorage.setItem('sk.em.hunts', JSON.stringify(x)), {
+      'test-lugia': { ...HUNT_TEST, step: 'finish' },
+      'test-deoxys': { ...HUNT_TEST, id: 'test-deoxys', name: 'TEST Deoxys', species: 386, level: 30 },
+      'test-latias': { ...HUNT_TEST, id: 'test-latias', name: 'TEST Latias', species: 380, level: 50 },
+      'test-groudon': { ...HUNT_TEST, id: 'test-groudon', name: 'TEST Groudon', species: 383, done: true },
+    });
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page, 'progress');
+    const row = (name) => page.textContent(`#h-list li[data-id="${name}"]`);
+    check(/BANK ✓/.test(await row('test-lugia')) && /Step 7 of 7/.test(await row('test-lugia')), 'Lugia: ' + await row('test-lugia'));
+    check(/NO BANK/.test(await row('test-deoxys')) && /Aurora Ticket/.test(await row('test-deoxys')), 'Deoxys: ' + await row('test-deoxys'));
+    check(/BANK \?/.test(await row('test-latias')), 'Latias: ' + await row('test-latias'));
+    check(/1 OF 4 CAUGHT/.test(await page.textContent('#h-main .target')), 'count: ' + await page.textContent('#h-main .target'));
+    check(/ずぶとい/.test(await row('test-lugia')), 'natures not in Japanese: ' + await row('test-lugia'));
+    await page.selectOption('#h-lang', 'en');
+    check(/Bold/.test(await row('test-lugia')) && !/ずぶとい/.test(await row('test-lugia')), 'English natures: ' + await row('test-lugia'));
+    await page.selectOption('#h-lang', 'ja');
+    await page.click('#h-list li[data-id="test-lugia"]');
+    await page.waitForFunction(() => /STEP 7 OF 7/.test(document.querySelector('#h-title')?.textContent || ''));
+    // Side by side on a computer: the timer column and the "what did I hit" column.
+    const cols = await page.evaluate(() => [...document.querySelectorAll('#h-body .cols > div')].map((d) => Math.round(d.getBoundingClientRect().left)));
+    check(cols.length === 2 && cols[1] - cols[0] > 300, 'columns: ' + cols.join(','));
+    // Space starts and stops the timer when you're not typing.
+    await page.click('#h-title');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => /1 OF 2/.test(document.querySelector('#h-phase').textContent));
+    await page.keyboard.press('Space');
+    check(/STOPPED/.test(await page.textContent('#h-phase')), 'Space did not stop it: ' + await page.textContent('#h-phase'));
+    const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(w <= 1, `page scrolls sideways by ${w}px`);
+  }, { desktop: true });
 
   for (const r of results) console.log(r.join('  '));
   const failed = results.filter((r) => r[0] !== 'PASS').length;

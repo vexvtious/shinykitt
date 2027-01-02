@@ -8,6 +8,7 @@ Profiles and attempts are saved per address, so a new address starts empty: on t
 
 ## What it does
 
+- **HUNT (Emerald):** a whole static hunt in one place, following retailrng.com's Emerald perfect static method: PROGRESS (every target, its step, and whether a Japanese Emerald catch passes into Pokémon Bank) and TOOLS (target and painting seed search, painting timer, Sweet Scent seed check on Victory Road 1F, Battle Record, finding your place, getting close, the last Battle Record manip, with calibration from the nature, level and stats of what you got). Made for a computer: Space starts and stops the timer. Its maths is `docs/em-rng.js`, checked against Thomas's PokeTargets sheet and PokéFinder (`tests/em_rng_test.mjs`).
 - **Search:** finds shiny (or filtered) frames for static encounters, gifts, starters, legends and roamers, plus **Gen 3 wild** (grass and caves, surfing, fishing including Feebas tiles, Rock Smash) across Wild 1/2/4 with Synchronize or Cute Charm leads. Emerald uses its fixed seed 0; dead-battery Ruby and Sapphire use 5A0. Gen 4 searches every retail-reachable seed in a delay window and gives you the boot date, time and delay.
 - **Timer:** a two-phase timer with beeps, flashes and vibration, using EonTimer's maths for GBA, DS Lite GBA slot and DS. It adjusts its own calibration from what you actually hit.
 - **Battle Record mode (Emerald):** search from your record's seed and advance; the timer counts only the wait after the record and calibrates as an offset in advances. **Compare painting seeds** ranks your painting seeds for a target.
@@ -36,7 +37,7 @@ the Dex still works, with icons only.
 |---|---|---|
 | Prod | https://10.66.66.1:8458 | 127.0.0.1:8806 |
 
-Personal use only: blackbird over the WireGuard tunnel, never public. Ports live in `ports.env` and the version in `VERSION` (one place each). Keeps the Dex marks on blackbird in /home/claude/projects/shinykitt-data/dex.json (0.14.0), backed up nightly to /mnt/storage/backups/claude/shinykitt by `scripts/nightly-backup.sh` (crontab of claude: `55 23 * * * /home/claude/projects/shinykitt/scripts/nightly-backup.sh >> /home/claude/projects/shinykitt-data/backup.log 2>&1`). Read them with `curl -s http://127.0.0.1:8806/api/dex/summary.txt`.
+Personal use only: blackbird over the WireGuard tunnel, never public. Ports live in `ports.env` and the version in `VERSION` (one place each). Keeps the Dex marks on blackbird in /home/claude/projects/shinykitt-data/dex.json (0.14.0) and the HUNT tab's hunts beside them in hunts.json (0.15.0), backed up nightly to /mnt/storage/backups/claude/shinykitt by `scripts/nightly-backup.sh` (crontab of claude: `55 23 * * * /home/claude/projects/shinykitt/scripts/nightly-backup.sh >> /home/claude/projects/shinykitt-data/backup.log 2>&1`). Read them with `curl -s http://127.0.0.1:8806/api/dex/summary.txt` and `curl -s http://127.0.0.1:8806/api/hunts/summary.txt`.
 
 - `serve.py`: static server for one copy, 127.0.0.1 only, GET and HEAD, no listings, no dotfiles, WebAssembly as application/wasm.
 - `scripts/deploy.sh`: unit tests, build the new copy, run the workflow tests (`tests/WORKFLOWS.md`) on it with throwaway servers and test marks, then swap it in, restart the service if the server code or unit changed, and check it answers (or put the last copy back). Only after Thomas says "ship it".

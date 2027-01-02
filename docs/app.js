@@ -1,5 +1,6 @@
 // Shinykitt — offline shiny tracker (the Dex, dex.js), RNG search + timer. Engine: PokéFinder (GPL-3.0). Timer maths: EonTimer (MIT).
 import { readLines, mergeLines } from './dex-store.js';
+import { readHunts, mergeHunts } from './em-store.js';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,6 +43,8 @@ function go(name, fromDex = false) {
   if (name === 'log') renderLog();
   if (name === 'setup') renderProfiles();
   if (name === 'search') renderHunt();
+  if (name === 'hunt') window.SKHUNT?.render?.();
+  document.body.classList.toggle('hunting', name === 'hunt');
   if (name === 'dex' && !fromDex) window.SKDEX?.render?.();
   if (!fromDex) $('#lcd').scrollTop = 0;
   store.set('screen', name);
@@ -906,6 +909,8 @@ function claudeText() {
   attempts.slice(0, 15).forEach((a) => lines.push(`- ${a.when} | ${GAME_NAME[a.game]} | ${a.note}`));
   const dex = window.SKDEX?.summary?.();
   if (dex) lines.push(dex);
+  const hunts = window.SKHUNT?.summary?.();
+  if (hunts) lines.push(hunts);
   return lines.join('\n');
 }
 $('#l-copy').addEventListener('click', async () => {
@@ -942,7 +947,7 @@ function makeBackup() {
     const k = localStorage.key(i);
     if (k && k.startsWith('sk.') && BACKUP_KEY.test(k.slice(3))) extra[k.slice(3)] = store.get(k.slice(3), null);
   }
-  return { app: 'shinykitt', v: 1, made: new Date().toISOString(), profiles, active: activeId, attempts, extra, dex: readLines() };
+  return { app: 'shinykitt', v: 1, made: new Date().toISOString(), profiles, active: activeId, attempts, extra, dex: readLines(), hunts: readHunts() };
 }
 function restoreBackup(b) {
   if (!b || b.app !== 'shinykitt' || b.v !== 1) throw new Error('not a backup');
@@ -963,16 +968,24 @@ function restoreBackup(b) {
   target = store.get('target', null);
   saveProfiles();
   const dex = b.dex ? (window.SKDEX ? window.SKDEX.merge(b.dex) : mergeLines(b.dex)) : { added: 0 };
-  return { profiles: n, attempts: added, lines: dex.added };
+  const hu = b.hunts ? mergeHunts(b.hunts) : { added: 0 };
+  return { profiles: n, attempts: added, lines: dex.added, hunts: hu.added };
 }
 function importText(text, render = true) {
-  const m = String(text || '').trim().match(/#(import|backup|dex)=([A-Za-z0-9_-]+)$/);
+  const m = String(text || '').trim().match(/#(import|backup|dex|hunts)=([A-Za-z0-9_-]+)$/);
   if (!m) { toast("That doesn't look like a Shinykitt link"); return false; }
   try {
     if (m[1] === 'import') {
       const n = mergeProfiles(b64d(m[2]), false);
       saveProfiles();
       toast(n ? `Imported ${n} profile${n === 1 ? '' : 's'}` : 'Nothing to import in that link');
+    } else if (m[1] === 'hunts') {
+      // Emerald hunts for the HUNT tab (Thomas's PokeTargets sheet, or another phone's hunts)
+      const d = b64d(m[2]);
+      if (!d || d.app !== 'shinykitt-hunts' || !d.hunts) throw new Error('not hunts');
+      const r = mergeHunts(d.hunts);
+      toast(r.added ? `Added ${r.added} hunt${r.added === 1 ? '' : 's'}${r.kept ? ` (${r.kept} already here)` : ''}` : r.kept ? 'Those hunts are already here' : 'Nothing to import in that link');
+      window.SKHUNT?.render?.();
     } else if (m[1] === 'dex') {
       // Target lines and catches from the old Bank Run Shinydex page (or another phone's Dex)
       const d = b64d(m[2]);
@@ -981,14 +994,14 @@ function importText(text, render = true) {
       toast(r.added ? `Added ${r.added} Dex line${r.added === 1 ? '' : 's'}${r.kept ? ` (${r.kept} already here)` : ''}` : r.kept ? 'Those Dex lines are already here' : 'Nothing to import in that link');
     } else {
       const r = restoreBackup(b64d(m[2]));
-      toast(`Restored ${r.profiles} profile${r.profiles === 1 ? '' : 's'}, ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}${r.lines ? ` and ${r.lines} Dex line${r.lines === 1 ? '' : 's'}` : ''}`);
+      toast(`Restored ${r.profiles} profile${r.profiles === 1 ? '' : 's'}, ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}${r.lines ? `, ${r.lines} Dex line${r.lines === 1 ? '' : 's'}` : ''}${r.hunts ? ` and ${r.hunts} hunt${r.hunts === 1 ? '' : 's'}` : ''}`);
     }
   } catch { toast("That link didn't work"); return false; }
   if (render) { renderChip(); renderProfiles(); loadMons(); }
   return true;
 }
 function importFromHash(render = false) {
-  if (!/^#(import|backup|dex)=/.test(location.hash)) return;
+  if (!/^#(import|backup|dex|hunts)=/.test(location.hash)) return;
   importText(location.hash, render);
   history.replaceState(null, '', location.pathname);
 }
@@ -1002,7 +1015,7 @@ $('#p-export').addEventListener('click', () => {
   copyLink(location.origin + location.pathname + '#import=' + b64e(profiles.map((p) => Object.fromEntries(PROFILE_KEYS.filter((k) => k in p).map((k) => [k, p[k]])))), 'Import link copied');
 });
 $('#p-backup').addEventListener('click', () => {
-  if (!profiles.length && !attempts.length && !Object.keys(readLines()).length) { toast('Nothing to back up yet'); return; }
+  if (!profiles.length && !attempts.length && !Object.keys(readLines()).length && !Object.keys(readHunts()).length) { toast('Nothing to back up yet'); return; }
   copyLink(location.origin + location.pathname + '#backup=' + b64e(makeBackup()), 'Full backup copied');
 });
 $('#p-paste-go').addEventListener('click', () => { if (importText($('#p-paste').value)) $('#p-paste').value = ''; });

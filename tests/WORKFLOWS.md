@@ -46,3 +46,14 @@ Thomas's own data (his phone, and his marks in /home/claude/projects/shinykitt-d
 24. **Overlapping syncs**: two open copies and another phone change three different lines at the same moment; blackbird and the phone end with all six lines.
 25. **First sync with old catches**: blackbird has two old catches (Mew, Giratina); a phone from 0.13.1 with Giratina targeted (with a note) and Spinda targeted syncs for the first time. Giratina ends caught and targeted with the phone's note, Spinda stays targeted, Mew comes in: 2/3 on the phone and on blackbird.
 26. **Blackbird refuses**: when blackbird errors, the mark still saves on the phone with no "Couldn't save", Setup says it's waiting, and it goes up once blackbird answers.
+27. **HUNT target** (desktop): with a TEST Emerald profile, a new hunt fills in its TID; Lugia, Bold, 27/30/31/31/26/31 finds the spread with seed 2A91 → 72,393 first; USE saves the hunt at step 2 with the painting timer PRE 5.000 s + PAINTING 182.665 s + SWEET SCENT 41.907 s, still there after reopening.
+28. **HUNT timer**: START runs PRE then PAINTING, the button says STOP, and stopping says STOPPED.
+29. **HUNT check**: a Golbat from seed 2A8F (2 early) sets the painting calibration to +34 ms and goes back to the painting; one from 2A91 marks the seed hit and moves to the Battle Record.
+30. **HUNT catch**: with a 3,000 wait, Thomas's first Lugia (Relaxed, Lv 70, 236 147 223 145 225 158) is found at 73,045 (+652) and the wait becomes 2,348 (record 70,045); the target's own stats mark the hunt caught and the Lugia line caught in the Dex.
+31. **HUNT import**: a `#hunts=` link in the Import box adds two TEST hunts; pasting it again adds nothing twice; Tools lists them.
+32. **Hunts on blackbird**: a hunt reaches blackbird and its summary for Claude; another computer lists it; its delete reaches blackbird and the first copy.
+33. **Hunts offline**: a changed painting calibration saves with no connection, survives reopening, says "1 change saved on this phone, waiting for blackbird", and goes up once the connection is back.
+34. **Hunts slow and overlapping**: with blackbird 3 s slow, a change made while a sync is on its way is kept; two open copies changing two hunts at once keep both; all three changes end on blackbird.
+35. **Hunts in the backup**: a full backup restores the hunts and the Emerald profile on another computer.
+36. **HUNT progress**: every target shows its step and Bank check (Lugia passes, Deoxys doesn't, Latias unsure), 1 of 4 caught; natures in Japanese, then English; a target opens its Tools at step 7, with the timer and the finder side by side; Space starts and stops the timer; nothing scrolls sideways.
+

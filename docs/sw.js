@@ -22,6 +22,13 @@ const FILES = [
   'dex-data.js',
   'dex-store.js',
   'dex-sync.js',
+  'emerald.js',
+  'em-rng.js',
+  'em-data.js',
+  'em-store.js',
+  'em-sync.js',
+  'em-worker.js',
+  'phase-timer.js',
   'dex/species.json',
   'dex/icons.png',
   'fonts/vt323.woff2',
@@ -48,7 +55,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes('/api/')) return; // the Dex marks on blackbird: always live, never cached
+  if (url.pathname.includes('/api/')) return; // the Dex marks and hunts on blackbird: always live, never cached
   if (isAsset(url)) {
     event.respondWith(caches.open(ASSETS).then(async (cache) => {
       const hit = await cache.match(event.request, { ignoreSearch: true });

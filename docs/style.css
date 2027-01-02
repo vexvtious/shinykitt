@@ -43,8 +43,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--lcd); border-radius: 4px; padding: 10px 10px 24px;
   background-image: radial-gradient(rgba(34, 48, 26, .07) 1px, transparent 1px); background-size: 3px 3px;
 }
-.tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; padding-top: 10px; }
-.tabs button { font-family: var(--f-display); font-size: 8px; padding: 14px 0; background: var(--case-lo); color: #c9d1bf; border: 2px solid #000; border-radius: 6px; box-shadow: 0 3px 0 #000; }
+.tabs { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; padding-top: 10px; }
+.tabs button { font-family: var(--f-display); font-size: 7px; padding: 14px 0; min-width: 0; background: var(--case-lo); color: #c9d1bf; border: 2px solid #000; border-radius: 6px; box-shadow: 0 3px 0 #000; }
 .tabs button[aria-current="page"] { background: var(--lcd); color: var(--lcd-ink); }
 .tabs button:active { transform: translateY(2px); box-shadow: none; }
 
@@ -237,3 +237,25 @@ h2, h3 { font-family: var(--f-display); font-size: 10px; margin: 4px 0 10px; let
 .dx-hunt b { font-family: var(--f-display); font-size: 8px; color: var(--gold); display: block; margin-bottom: 4px; }
 .dx-hunt .row { margin: 0; }
 .btn.gotit { margin-bottom: 12px; background: var(--gold); color: #1a1300; border-color: #000; box-shadow: 0 3px 0 #000; }
+
+/* HUNT (0.15.0): the seven steps of an Emerald hunt */
+.steps { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: 0 0 10px; }
+.steps button { font-family: var(--f-display); font-size: 5px; letter-spacing: 0; padding: 6px 0 5px; min-width: 0; background: var(--lcd-hi); color: var(--lcd-ink); border: 2px solid var(--lcd-ink); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.steps button span { font-size: 9px; }
+.steps button[aria-current="step"] { background: var(--lcd-ink); color: var(--lcd-hi); }
+.steps button:disabled { opacity: .45; }
+.results li.seeds { display: block; padding: 0 0 0 10px; border-top: 0; }
+#screen-hunt .timer-fields { margin-bottom: 12px; }
+
+/* HUNT on a computer (Thomas runs it there): a wider page, Tools' timer beside its finder, Progress in two columns */
+.results.hunts li.done { opacity: .6; }
+.results .tag.bad { background: var(--accent); color: #fff; }
+.results .tag.warn { background: var(--gold); color: #1a1300; }
+.results.hunts .why { font-size: 16px; }
+@media (min-width: 900px) {
+  body.hunting .device { max-width: 1100px; }
+  body.hunting .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  body.hunting .results.hunts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  body.hunting .steps button { font-size: 8px; padding: 8px 0 7px; }
+  body.hunting .steps button span { font-size: 12px; }
+}

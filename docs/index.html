@@ -30,6 +30,9 @@
     </section>
 
     <!-- SEARCH -->
+    <!-- HUNT: a whole Emerald static hunt, step by step (docs/emerald.js) -->
+    <section class="screen" id="screen-hunt" data-screen="hunt" hidden></section>
+
     <section class="screen" id="screen-search" data-screen="search" hidden>
       <div class="empty-card" id="search-needs-profile" hidden>
         <p>Add a profile first: your game, Trainer ID and Secret ID.</p>
@@ -181,9 +184,9 @@
         <summary><h3>Share or back up profiles</h3></summary>
         <p class="hint">Makes a link that adds your profiles to another phone or browser. Opening it imports them; nothing is uploaded anywhere.</p>
         <button class="btn primary wide" id="p-export" type="button">Copy import link</button>
-        <p class="hint">A full backup also carries your attempts log, your TID/SID hunt calibration, your target and your Dex lines. Keep a copy somewhere safe, like Notes: everything here lives only on this phone.</p>
+        <p class="hint">A full backup also carries your attempts log, your TID/SID hunt calibration, your target, your Dex lines and your Emerald hunts. Keep a copy somewhere safe, like Notes.</p>
         <button class="btn wide" id="p-backup" type="button">Copy full backup</button>
-        <label class="field" for="p-paste">Paste an import link, a full backup or your Shinydex lines</label>
+        <label class="field" for="p-paste">Paste an import link, a full backup, your Shinydex lines or your hunts</label>
         <textarea id="p-paste" class="paste" rows="3" placeholder="Paste the link you copied here" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
         <button class="btn primary wide" id="p-paste-go" type="button">Import</button>
       </details>
@@ -255,6 +258,7 @@
         <p class="hint" id="about-engine">Engine: loading…</p>
         <p class="hint" id="about-offline"></p>
         <p class="hint" id="about-sync"></p>
+        <p class="hint" id="about-hunts"></p>
       </details>
     </section>
   </main>
@@ -262,6 +266,7 @@
 
   <nav class="tabs" aria-label="Sections">
     <button type="button" data-go="dex">DEX</button>
+    <button type="button" data-go="hunt">HUNT</button>
     <button type="button" data-go="search" aria-current="page">SEARCH</button>
     <button type="button" data-go="timer">TIMER</button>
     <button type="button" data-go="log">LOG</button>
@@ -273,5 +278,6 @@
 <script src="version.js"></script>
 <script src="app.js" type="module"></script>
 <script src="dex.js" type="module"></script>
+<script src="emerald.js" type="module"></script>
 </body>
 </html>
