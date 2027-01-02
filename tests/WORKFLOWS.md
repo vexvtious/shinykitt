@@ -56,4 +56,4 @@ Thomas's own data (his phone, and his marks in /home/claude/projects/shinykitt-d
 34. **Hunts slow and overlapping**: with blackbird 3 s slow, a change made while a sync is on its way is kept; two open copies changing two hunts at once keep both; all three changes end on blackbird.
 35. **Hunts in the backup**: a full backup restores the hunts and the Emerald profile on another computer.
 36. **HUNT progress**: every target shows its step and Bank check (Lugia passes, Deoxys doesn't, Latias unsure), 1 of 4 caught; natures in Japanese, then English; a target opens its Tools at step 7, with the timer and the finder side by side; Space starts and stops the timer; nothing scrolls sideways.
-
+37. **Two windows on one hunt**: a pre-timer changed in one window shows in the other; a calibration changed in the other keeps that pre-timer; a window showing old numbers saves only the box you changed.

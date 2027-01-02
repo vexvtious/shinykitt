@@ -104,6 +104,18 @@ function save(patch, quiet = false) {
   if (!r && !quiet) toast("This phone didn't save that. Free some space and try again.");
   return r;
 }
+// Each box saves only its own value, merged into the newest stored hunt, so a second window showing older numbers
+// can't put them back when you change something there.
+function fieldSaver(map, after) {
+  for (const [id, [key, d, extra]] of Object.entries(map)) {
+    const el = $(id); if (!el) continue;
+    el.addEventListener('change', () => {
+      const v = el.tagName === 'SELECT' ? el.value : int(el, d);
+      save({ [key]: v, ...(extra ? extra(v) : {}) });
+      after?.();
+    });
+  }
+}
 function goStep(step) { stopTimer(); if (hunt()) save({ step }); render(); $('#lcd').scrollTop = 0; }
 
 // ------------------------------------------------------------ the screen: PROGRESS (your targets) and TOOLS (the steps)
@@ -276,8 +288,7 @@ function stepPainting(body, h) {
     <button class="btn wide" id="h-next" type="button">I caught something · CHECK THE SEED ›</button>`;
   $('#h-con').value = h.console;
   const refresh = wireClock(() => { const x = hunt(); return [x.pre, framesToMs(x.console, x.seed) + x.seedCal, framesToMs(x.console, x.checkAdv)]; }, ['PRE', 'PAINTING', 'SWEET SCENT']);
-  const saveFields = () => { save({ pre: int($('#h-pre'), 5000), seedCal: int($('#h-cal'), 0), checkAdv: int($('#h-chk'), 2500), console: $('#h-con').value }); refresh(); };
-  $$('#h-body .timer-fields input, #h-body .timer-fields select').forEach((el) => el.addEventListener('change', saveFields));
+  fieldSaver({ '#h-pre': ['pre', 5000], '#h-cal': ['seedCal', 0], '#h-chk': ['checkAdv', 2500], '#h-con': ['console', 'ndsslot2'] }, refresh);
   $('#h-next').onclick = () => goStep('check');
 }
 
@@ -378,7 +389,7 @@ function stepPosition(body, h) {
     <details class="more"><summary>I know my place already</summary><div class="row"><label class="field grow">Advance after opening the record<input id="h-pos" inputmode="numeric" value="${h.position ?? ''}"></label><button class="btn" id="h-pos-set" type="button">Set</button></div></details>
     <button class="btn wide" id="h-next" type="button"${h.position == null ? ' disabled' : ''}>GET CLOSE ›</button>`;
   const refresh = wireClock(() => { const x = hunt(); return [x.pre, framesToMs(x.console, x.posWait)]; }, ['PRE', 'WAIT']);
-  $$('#h-body .timer-fields input').forEach((el) => el.addEventListener('change', () => { save({ pre: int($('#h-pre'), 5000), posWait: int($('#h-pw'), 800), ssDelay: int($('#h-ssd'), 260) }); refresh(); }));
+  fieldSaver({ '#h-pre': ['pre', 5000], '#h-pw': ['posWait', 800], '#h-ssd': ['ssDelay', 260] }, refresh);
   const setPos = (p, note) => { save({ position: p }); addLog(h.id, { step: 'position', hit: p, note }); render(); };
   $('#h-pos-set').onclick = () => { const p = int($('#h-pos'), NaN); if (p >= 0) setPos(p, `Place set by hand: ${num(p)}`); };
   $('#h-next').onclick = () => goStep('approach');
@@ -413,7 +424,7 @@ function stepApproach(body, h) {
     ${left > 0 ? `<p class="hint">Wait ${num(left)} advances (${fmtWait(framesToMs(h.console, left))}).${left > 108000 ? ' That\'s a long one: you can split it. Make a record partway, save, and set "Record now at" to where it stopped; each record holds your place.' : ''}</p>` : ''}
     <button class="btn wide primary" id="h-next" type="button"${left == null ? ' disabled' : ''}>NEW RECORD SAVED · CATCH IT ›</button>`;
   if (left != null && left >= 0) wireClock(() => { const x = hunt(); return [x.pre, framesToMs(x.console, x.advance - x.position - x.margin)]; }, ['PRE', 'APPROACH']);
-  $$('#h-body .timer-fields input').forEach((el) => el.addEventListener('change', () => { save({ pre: int($('#h-pre'), 5000), position: int($('#h-pos'), null), margin: int($('#h-mg'), 2000) }); render(); }));
+  fieldSaver({ '#h-pre': ['pre', 5000], '#h-pos': ['position', null], '#h-mg': ['margin', 2000] }, render);
   $('#h-next').onclick = () => {
     const x = hunt(); const rec = left < 0 ? x.position : x.advance - x.margin;
     save({ record: rec, wait: x.advance - rec, step: 'finish' });
@@ -448,7 +459,7 @@ function stepFinish(body, h) {
     <details class="more"><summary>I know the advance I hit</summary><div class="row"><label class="field grow">Advance hit<input id="c-hit" inputmode="numeric"></label><button class="btn" id="c-apply" type="button">Update</button></div></details>
     </div></div>`;
   const refresh = wireClock(() => { const x = hunt(); return [x.pre, framesToMs(x.console, x.wait ?? x.margin)]; }, ['PRE', 'TARGET']);
-  $$('#h-body .timer-fields input').forEach((el) => el.addEventListener('change', () => { const x = hunt(); const w = int($('#h-wait'), x.margin); save({ pre: int($('#h-pre'), 5000), wait: w, record: x.advance - w }); refresh(); }));
+  fieldSaver({ '#h-pre': ['pre', 5000], '#h-wait': ['wait', h.margin, (w) => ({ record: hunt().advance - w })] }, refresh);
   const apply = (hit, how) => {
     const x = hunt(); const w = x.wait ?? x.margin; const d = hit - x.advance;
     if (d === 0) {
@@ -504,10 +515,15 @@ window.addEventListener('sk-em', showSync);
 window.addEventListener('sk-em-sync', showSync);
 showSync();
 // Another phone or copy changed a hunt: show it when nothing is being typed or timed.
-window.addEventListener('sk-em', () => {
-  if (Date.now() - ownWrite < 500) return;
-  const s = $('#screen-hunt');
-  if (s && !s.hidden && !timer?.running() && !s.contains(document.activeElement)) render();
-});
+let stale = false;
+function redrawIfFree() {
+  const sc = $('#screen-hunt');
+  if (!sc || sc.hidden) return;
+  if (timer?.running() || sc.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) { stale = true; return; }
+  stale = false; render();
+}
+window.addEventListener('storage', (e) => { if (e.key === 'sk.em.hunts') redrawIfFree(); });
+document.addEventListener('focusout', () => { if (stale) setTimeout(redrawIfFree, 0); });
+window.addEventListener('sk-em', () => { if (Date.now() - ownWrite >= 500) redrawIfFree(); });
 startSync();
 if (!$('#screen-hunt')?.hidden) render();

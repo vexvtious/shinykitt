@@ -643,7 +643,7 @@ async function copied(page, button) {
     await page.click('#h-go');
     await page.waitForSelector('#h-results li[data-i]', { timeout: 60000 });
     const row = await page.textContent('#h-results li[data-i="0"]');
-    check(/Bold 27\/30\/31\/31\/26\/31/.test(row) && /seed 2A91 → 72,393/.test(row), 'first result: ' + row);
+    check(/\(Bold\) 27\/30\/31\/31\/26\/31/.test(row) && /seed 2A91 → 72,393/.test(row), 'first result: ' + row);
     await page.click('#h-results li[data-i="0"]');
     await page.click('#h-results .seeds li[data-j="0"]');
     await page.waitForFunction(() => /STEP 2 OF 7/.test(document.querySelector('#h-title').textContent));
@@ -806,6 +806,7 @@ async function copied(page, button) {
     const p2 = await ctx.newPage();
     await open(p2);
     await p2.evaluate(() => localStorage.setItem('sk.em.active', JSON.stringify('test-two')));
+    await p2.reload({ waitUntil: 'load' });
     await openHunt(p2);
     await Promise.all([
       (async () => { await page.fill('#h-pre', '4000'); await page.press('#h-pre', 'Tab'); })(),
@@ -866,6 +867,28 @@ async function copied(page, button) {
     check(/STOPPED/.test(await page.textContent('#h-phase')), 'Space did not stop it: ' + await page.textContent('#h-phase'));
     const w = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(w <= 1, `page scrolls sideways by ${w}px`);
+  }, { desktop: true });
+
+  await run('37 HUNT two windows on one hunt: each shows the other\'s change, and a change in one never puts back the other\'s old numbers', async (page, ctx) => {
+    await open(page);
+    await seedHunt(page);
+    await page.reload({ waitUntil: 'load' });
+    await openHunt(page);
+    const p2 = await ctx.newPage();
+    await open(p2);
+    await openHunt(p2);
+    await p2.fill('#h-pre', '3000'); await p2.press('#h-pre', 'Tab');
+    await until(async () => (await page.inputValue('#h-pre')) === '3000', 'window 1 shows window 2\'s pre-timer');
+    await page.fill('#h-cal', '12'); await page.press('#h-cal', 'Tab');
+    await until(async () => { const h = (await hunts(page))['test-lugia']; return h.seedCal === 12 && h.pre === 3000; }, 'both changes kept');
+    // Even a window that hasn't redrawn yet only saves the box you changed.
+    await p2.focus('#h-chk');                          // typing in a box holds the redraw until you leave it
+    await p2.evaluate(() => { document.querySelector('#h-chk').value = '2400'; });
+    await page.evaluate(() => { const h = JSON.parse(localStorage.getItem('sk.em.hunts')); h['test-lugia'].pre = 4100; localStorage.setItem('sk.em.hunts', JSON.stringify(h)); });
+    await sleep(300);
+    await p2.dispatchEvent('#h-chk', 'change');
+    const h = (await hunts(page))['test-lugia'];
+    check(h.checkAdv === 2400 && h.pre === 4100 && h.seedCal === 12, 'a stale window put old numbers back: ' + JSON.stringify({ pre: h.pre, cal: h.seedCal, chk: h.checkAdv }));
   }, { desktop: true });
 
   for (const r of results) console.log(r.join('  '));
